@@ -273,7 +273,8 @@
       <div class="hero-cta" style="margin-top:18px;justify-content:space-between">
         <button type="button" class="btn ghost" data-rc-close>← Continuer mes achats</button>
         <button type="button" class="btn coral" id="rc-confirm">Confirmer la commande et payer</button>
-      </div>`;
+      </div>
+      <div id="rc-err" class="err-box hidden" role="alert"></div>`;
     recapTotals();
   }
   function recapTotals() {
@@ -314,7 +315,9 @@
       $("#checkout").reset(); closeRecap(); showPay();
     } catch (x) {
       btn.disabled = false; btn.textContent = "Confirmer la commande et payer";
-      $("#rc-sum").insertAdjacentHTML("beforeend", `<div class="err-box">La commande n'a pas pu être enregistrée : ${esc(x.message)}. Réessayez ou contactez-nous.</div>`);
+      const wa = "https://wa.me/" + String(S.company.whatsapp || "").replace(/\D/g, "");
+      const re = $("#rc-err"); re.innerHTML = `<b>La commande n'a pas pu être enregistrée.</b><br>${esc(x.message)}<br>Réessayez dans un instant, ou contactez-nous sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> au ${esc(S.company.phone)}.`;
+      re.classList.remove("hidden"); re.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } finally { renderSummary(); }
   }
 

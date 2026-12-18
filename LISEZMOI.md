@@ -51,7 +51,7 @@ Le domaine devient actif en général en quelques heures, parfois jusqu'à 24 h.
 
 ## Mises à jour de la base
 
-Si ta base a été créée avant le 18 décembre 2026, lance une fois `supabase/correctif-1.sql` (si ce n'est pas déjà fait), puis `supabase/correctif-3.sql`, dans SQL Editor. Ils ne suppriment rien.
+Si ta base a été créée avant le 18 décembre 2026, lance une fois `supabase/correctif-1.sql` (si ce n'est pas déjà fait), puis `supabase/correctif-4.sql`, dans SQL Editor. Ils ne suppriment rien.
 
 ## Au quotidien
 

@@ -143,7 +143,7 @@ begin
   num := 'SD-' || lpad(nextval('order_seq')::text, 5, '0');
 
   insert into orders (number, token, name, phone, email, address, notes, items, extras, subtotal, delivery_fee, total, per_gram, pack_price, included_wicks, delivery_mode)
-  values (num, left(coalesce(payload ->> 'token', encode(gen_random_bytes(16), 'hex')), 64),
+  values (num, left(coalesce(payload ->> 'token', md5(random()::text || clock_timestamp()::text)), 64),
           left(trim(payload ->> 'name'), 120), left(trim(payload ->> 'phone'), 40), left(nullif(trim(coalesce(payload ->> 'email', '')), ''), 160),
           case when v_mode = 'retrait' then 'Retrait sur place' else left(trim(payload ->> 'address'), 500) end, left(nullif(trim(coalesce(payload ->> 'notes', '')), ''), 300),
           v_items, v_extras, sub, fee, tot, per, pack_p, greatest(0, coalesce((s ->> 'included_wicks')::int, 15)), v_mode)
