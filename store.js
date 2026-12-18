@@ -8,7 +8,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
 
-  let mode = store.get("sd_mode", "livraison"), S = null, COLORS = [], cart = store.get("sd_cart", {}), ex = store.get("sd_extras", {}), pending = store.get("sd_pending", null), proofFile = null;
+  let mode = "livraison", S = null, COLORS = [], cart = {}, ex = {}, pending = null, proofFile = null;
 
   /* ---------- Le bocal dessiné ---------- */
   let jarN = 0;
@@ -186,7 +186,7 @@
     const pi = $("#pickup-info"); pi.classList.toggle("hidden", !ret);
     pi.innerHTML = ret ? `<b>Retrait à :</b> ${esc(dl.pickup_address || S.company.address)}${dl.pickup_note ? "<br>" + esc(dl.pickup_note) : ""}` : "";
   }
-  function refresh() { renderMode(); store.set("sd_cart", cart); store.set("sd_extras", ex); renderRows(); renderSummary(); renderCatalogue(); if (recapOpen) renderRecap(); }
+  function refresh() { renderMode(); renderRows(); renderSummary(); renderCatalogue(); if (recapOpen) renderRecap(); }
 
   /* ---------- Actions ---------- */
   document.addEventListener("click", e => {
@@ -213,12 +213,12 @@
     const id = inp.dataset.g, v = Math.min(100000, Math.max(0, Math.round(+inp.value || 0)));
     const q = cart[id] || (cart[id] = { grams: 0, packs: 0 }); q.grams = v;
     if (!q.grams && !q.packs) delete cart[id];
-    store.set("sd_cart", cart); return v;
+    return v;
   };
   document.addEventListener("input", e => { const i = e.target.closest("[data-g]"); if (i) { const v = setGrams(i); document.querySelectorAll(`[data-g="${CSS.escape(i.dataset.g)}"]`).forEach(o => { if (o !== i) o.value = v; }); renderSummary(); } });
   document.addEventListener("change", e => {
     const i = e.target.closest("[data-g]"); if (!i) return; setGrams(i);
-    if (i.closest("#recap")) { store.set("sd_cart", cart); renderRows(); renderSummary(); renderCatalogue(); } else refresh();
+    if (i.closest("#recap")) { renderRows(); renderSummary(); renderCatalogue(); } else refresh();
   });
   document.addEventListener("focusin", e => { const i = e.target.closest("[data-g]"); if (i && i.value === "0") i.select(); });
 
@@ -245,7 +245,7 @@
     $("#recap").scrollTop = 0; setTimeout(() => $("#rc-title")?.focus({ preventScroll: true }), 50);
   });
 
-  $("#checkout").addEventListener("change", e => { if (e.target.name === "delivery_mode") { mode = e.target.value; store.set("sd_mode", mode); renderMode(); renderSummary(); } });
+  $("#checkout").addEventListener("change", e => { if (e.target.name === "delivery_mode") { mode = e.target.value; renderMode(); renderSummary(); } });
   $("#checkout").addEventListener("input", e => { if (e.target.classList.contains("invalid")) { e.target.classList.remove("invalid"); e.target.setAttribute("aria-invalid", "false"); } });
 
   /* ---------- Récapitulatif modifiable avant validation ---------- */
@@ -311,14 +311,23 @@
       if (curMode() === "retrait") order.address = "Retrait sur place";
       const r = await api.createOrder(order);
       pending = { ...order, ...r, subtotal: pr.subtotal, delivery_fee: pr.fee, per_gram: pr.perG, pack_price: S.pricing.pack_price, included_wicks: +S.included_wicks || 0, total: r.total ?? pr.total };
-      store.set("sd_pending", pending); cart = {}; ex = {}; store.set("sd_cart", cart); store.set("sd_extras", ex);
-      $("#checkout").reset(); closeRecap(); showPay();
+      cart = {}; ex = {};       $("#checkout").reset(); closeRecap(); showPay();
     } catch (x) {
       btn.disabled = false; btn.textContent = "Confirmer la commande et payer";
       const wa = "https://wa.me/" + String(S.company.whatsapp || "").replace(/\D/g, "");
       const re = $("#rc-err"); re.innerHTML = `<b>La commande n'a pas pu être enregistrée.</b><br>${esc(x.message)}<br>Réessayez dans un instant, ou contactez-nous sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> au ${esc(S.company.phone)}.`;
       re.classList.remove("hidden"); re.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } finally { renderSummary(); }
+  }
+
+  /* Remet tout à zéro pour une nouvelle commande */
+  function newOrder() {
+    pending = null; cart = {}; ex = {}; mode = "livraison"; proofFile = null;
+    $("#checkout").reset();
+    document.querySelectorAll("#checkout .invalid").forEach(el => el.classList.remove("invalid"));
+    ["#form-err", "#confirm-err"].forEach(sel => $(sel) && $(sel).classList.add("hidden"));
+    $("#pay-wrap").classList.add("hidden"); $("#order-wrap").classList.remove("hidden");
+    refresh(); $("#commander").scrollIntoView({ behavior: "smooth" });
   }
 
   /* ---------- Paiement Juice et reçu ---------- */
@@ -334,7 +343,7 @@
         <a class="btn ghost" href="${wa.replace("voici ma preuve de paiement pour", "j'ai envoyé ma preuve de paiement pour")}" target="_blank" rel="noopener">Prévenir sur WhatsApp</a>
         <button class="btn ghost" id="new-order">Nouvelle commande</button></div>`;
       $("#print-r").onclick = () => SD.doc.show("recu", o, S);
-      $("#new-order").onclick = () => { pending = null; store.set("sd_pending", null); $("#pay-wrap").classList.add("hidden"); $("#order-wrap").classList.remove("hidden"); refresh(); };
+      $("#new-order").onclick = newOrder;
     } else {
       $("#pay").innerHTML = `<h2>Commande ${esc(o.number)} enregistrée</h2>
         <p class="lead">Il ne reste qu'à payer par Juice ou par virement, puis à envoyer la capture d'écran (ou le reçu de virement) ici.</p>
@@ -354,7 +363,15 @@
           <b>Déposez ici la capture d'écran de votre paiement (Juice ou virement)</b><br><span class="muted">ou touchez pour choisir une image (photo, capture ou PDF)</span><div id="proof-prev"></div></label>
         <div id="pay-err" class="err-box hidden"></div>
         <button class="btn coral" id="send-proof" style="width:100%;margin-top:16px" disabled>Envoyer ma preuve de paiement</button>
-        <p class="muted" style="margin-top:14px">Vous n'arrivez pas à envoyer la capture ? Envoyez-la sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> ou à ${esc(c.email)} avec la référence ${esc(o.number)} : nous enregistrons le paiement pour vous.</p>`;
+        <p class="muted" style="margin-top:14px">Vous n'arrivez pas à envoyer la capture ? Envoyez-la sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> ou à ${esc(c.email)} avec la référence ${esc(o.number)} : nous enregistrons le paiement pour vous.</p>
+        <div class="hero-cta" style="margin-top:14px"><button class="btn ghost" id="pay-later">Terminer : paiement à la livraison ou plus tard</button><button class="btn ghost" id="new-order2">Nouvelle commande</button></div>
+        <div id="later-msg" class="ok-box hidden"></div>`;
+      $("#new-order2").onclick = newOrder;
+      $("#pay-later").onclick = () => {
+        const m = $("#later-msg");
+        m.innerHTML = `Commande <b>${esc(o.number)}</b> bien enregistrée (${rs(o.total)}). Le paiement pourra être fait plus tard, par Juice ou virement avec la référence ${esc(o.number)}.<br><button class="btn sm" id="new-order3" style="margin-top:10px">Saisir une nouvelle commande</button>`;
+        m.classList.remove("hidden"); $("#new-order3").onclick = newOrder;
+      };
       const inp = $("#proof"), drop = $("#drop");
       const pick = f => {
         if (!f) return; if (f.size > 15e6) { $("#pay-err").textContent = "Fichier trop lourd (15 Mo maximum)."; $("#pay-err").classList.remove("hidden"); return; }
@@ -369,7 +386,7 @@
         const b = $("#send-proof"); b.disabled = true; b.textContent = "Envoi en cours…";
         try {
           const r = await api.submitProof(o.id, o.token, proofFile);
-          pending = { ...o, proof_at: r.proof_at, eta: r.eta }; store.set("sd_pending", pending); showPay();
+          pending = { ...o, proof_at: r.proof_at, eta: r.eta }; showPay();
         } catch (x) {
           $("#pay-err").textContent = "L'envoi n'a pas abouti : " + x.message + ". Réessayez, ou envoyez la capture par WhatsApp.";
           $("#pay-err").classList.remove("hidden"); b.disabled = false; b.textContent = "Envoyer ma preuve de paiement";
@@ -392,11 +409,12 @@
   /* ---------- Démarrage ---------- */
   (async () => {
     if (api.mode === "demo") $("#demo-flag").classList.remove("hidden");
+    try { ["sd_cart", "sd_extras", "sd_pending", "sd_mode"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    $("#checkout").reset();
     try {
       S = await api.getSettings(); COLORS = await api.listColors(false);
       const ids = new Set(COLORS.map(c => c.id)); for (const k in cart) if (!ids.has(k)) delete cart[k];
       bindSettings(); refresh(); renderIdeas(); renderStrip();
-      if (pending) showPay(false);
     } catch (x) {
       $("#cat").innerHTML = `<div class="err-box">Le catalogue n'a pas pu se charger (${esc(x.message)}). Rechargez la page.</div>`;
     }
