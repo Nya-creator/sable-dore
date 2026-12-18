@@ -77,7 +77,7 @@
     return {
       min: S.pricing.min_grams + " g", heures: S.delivery.hours, meches: +S.included_wicks || 0,
       juice: S.juice.number, juice_nom: S.juice.name, email: c.email, tel: c.phone, marque: c.brand, societe: c.name,
-      livraison: (() => { const d = S.delivery || {}; const r = n => "Rs " + Number(n).toLocaleString("fr-FR"); return !+d.fee ? "Livraison offerte." : +d.free_from > 0 ? `Livraison ${r(d.fee)}, offerte dès ${r(d.free_from)} d'achat.` : `Livraison ${r(d.fee)}.`; })(),
+      livraison: (() => { const d = S.delivery || {}; const r = n => "Rs " + Number(n).toLocaleString("fr-FR"); return !+d.fee ? "Livraison offerte." : +d.free_from > 0 ? `Livraison ${r(d.fee)}, offerte dès ${r(d.free_from)} d'achat.` : `Livraison ${r(d.fee)}.`; })() + ((S.delivery || {}).pickup !== false ? " Retrait sur place gratuit possible." : ""),
       compte: b.account_number || S.juice.number, banque: b.name || "bancaire", titulaire: b.account_name || c.name,
       virement: b.account_number ? ` ou par virement${b.name ? " " + b.name : ""}, compte n° ${b.account_number}` : ""
     };

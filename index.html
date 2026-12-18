@@ -118,7 +118,13 @@
           <div class="field"><label for="f-name">Nom complet</label><input id="f-name" name="name" autocomplete="name" required></div>
           <div class="field"><label for="f-phone">Téléphone</label><input id="f-phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="5xxx xxxx" required></div>
         </div>
-        <div class="field"><label for="f-address">Adresse de livraison</label><textarea id="f-address" name="address" autocomplete="street-address" placeholder="Rue, ville, repère utile pour le livreur" required></textarea></div>
+        <fieldset class="modes" id="modes">
+          <legend>Mode de réception</legend>
+          <label class="mode"><input type="radio" name="delivery_mode" value="livraison" checked><span><b>Livraison à domicile</b><small id="mode-liv-info">Rs 100</small></span></label>
+          <label class="mode" id="mode-ret"><input type="radio" name="delivery_mode" value="retrait"><span><b>Retrait sur place</b><small>Gratuit</small></span></label>
+        </fieldset>
+        <div class="field" id="addr-field"><label for="f-address">Adresse de livraison</label><textarea id="f-address" name="address" autocomplete="street-address" placeholder="Rue, ville, repère utile pour le livreur"></textarea></div>
+        <div class="ok-box hidden" id="pickup-info"></div>
         <div class="grid2">
           <div class="field"><label for="f-email">E-mail (facultatif, pour votre facture)</label><input id="f-email" name="email" type="email" autocomplete="email"></div>
           <div class="field"><label for="f-notes">Note (facultatif)</label><input id="f-notes" name="notes" placeholder="Créneau, cadeau…"></div>
@@ -130,6 +136,7 @@
       <div class="jar-mini" id="jar-mini"></div>
       <div id="sum"></div>
       <button class="btn coral" style="width:100%;margin-top:14px" type="submit" form="checkout" id="confirm">Vérifier ma commande</button>
+      <div id="confirm-err" class="err-box hidden" role="alert"></div>
       <p class="muted" style="margin:10px 0 0;text-align:center">Livraison sous <span data-h>36</span> h maximum après réception du paiement.</p>
     </aside>
   </div>

@@ -42,10 +42,11 @@ create table if not exists public.orders (
   per_gram numeric(12,4), pack_price numeric(12,2), included_wicks int not null default 0,
   status text not null default 'en_attente' check (status in ('en_attente','preuve_recue','payee','livree','annulee')),
   proof_path text, proof_at timestamptz, proof_by_admin boolean not null default false,
-  eta timestamptz, paid_at timestamptz, payment_ref text, payment_method text, invoice_number text unique, delivered_at timestamptz
+  eta timestamptz, paid_at timestamptz, payment_ref text, payment_method text, delivery_mode text not null default 'livraison', invoice_number text unique, delivered_at timestamptz
 );
 alter table public.orders add column if not exists payment_method text;
 alter table public.orders add column if not exists included_wicks int not null default 0;
+alter table public.orders add column if not exists delivery_mode text not null default 'livraison';
 create index if not exists orders_paid_at on public.orders (paid_at);
 create index if not exists orders_status on public.orders (status);
 
@@ -89,7 +90,7 @@ declare
   v_items jsonb := '[]'::jsonb; v_extras jsonb := '[]'::jsonb;
   g int := 0; packs int := 0; gi int; pk int; q int; min_g int;
   per numeric; pack_p numeric; loose numeric; ext numeric := 0; sub numeric; fee numeric; tot numeric;
-  num text; oid uuid;
+  num text; oid uuid; v_mode text;
 begin
   select data into s from settings where id = 1;
   if s is null then raise exception 'Boutique non configurée'; end if;
@@ -97,9 +98,10 @@ begin
   min_g := coalesce((p ->> 'min_grams')::int, 200);
   pack_p := coalesce((p ->> 'pack_price')::numeric, 0);
 
+  v_mode := case when payload ->> 'delivery_mode' = 'retrait' and coalesce((s -> 'delivery' ->> 'pickup')::boolean, true) then 'retrait' else 'livraison' end;
   if length(trim(coalesce(payload ->> 'name', ''))) < 2
      or length(regexp_replace(coalesce(payload ->> 'phone', ''), '\D', '', 'g')) < 7
-     or length(trim(coalesce(payload ->> 'address', ''))) < 6 then
+     or (v_mode = 'livraison' and length(trim(coalesce(payload ->> 'address', ''))) < 6) then
     raise exception 'Coordonnées incomplètes';
   end if;
 
@@ -136,14 +138,15 @@ begin
   if sub <= 0 then raise exception 'Commande vide'; end if;
   fee := coalesce((s -> 'delivery' ->> 'fee')::numeric, 0);
   if coalesce((s -> 'delivery' ->> 'free_from')::numeric, 0) > 0 and sub >= (s -> 'delivery' ->> 'free_from')::numeric then fee := 0; end if;
+  if v_mode = 'retrait' then fee := 0; end if;
   tot := sub + fee;
   num := 'SD-' || lpad(nextval('order_seq')::text, 5, '0');
 
-  insert into orders (number, token, name, phone, email, address, notes, items, extras, subtotal, delivery_fee, total, per_gram, pack_price, included_wicks)
+  insert into orders (number, token, name, phone, email, address, notes, items, extras, subtotal, delivery_fee, total, per_gram, pack_price, included_wicks, delivery_mode)
   values (num, left(coalesce(payload ->> 'token', encode(gen_random_bytes(16), 'hex')), 64),
           left(trim(payload ->> 'name'), 120), left(trim(payload ->> 'phone'), 40), left(nullif(trim(coalesce(payload ->> 'email', '')), ''), 160),
-          left(trim(payload ->> 'address'), 500), left(nullif(trim(coalesce(payload ->> 'notes', '')), ''), 300),
-          v_items, v_extras, sub, fee, tot, per, pack_p, greatest(0, coalesce((s ->> 'included_wicks')::int, 15)))
+          case when v_mode = 'retrait' then 'Retrait sur place' else left(trim(payload ->> 'address'), 500) end, left(nullif(trim(coalesce(payload ->> 'notes', '')), ''), 300),
+          v_items, v_extras, sub, fee, tot, per, pack_p, greatest(0, coalesce((s ->> 'included_wicks')::int, 15)), v_mode)
   returning id into oid;
 
   return jsonb_build_object('id', oid, 'number', num, 'total', tot, 'created_at', now());
@@ -220,7 +223,7 @@ create policy "admin gere catalogue" on storage.objects for all to authenticated
   using (bucket_id = 'catalogue' and public.is_admin()) with check (bucket_id = 'catalogue' and public.is_admin());
 
 -- ---------- Données de départ (modifiables ensuite dans l'admin) ----------
-insert into public.settings (id, data) values (1, '{"company":{"name":"KMP Distribution Moris Ltd","brand":"Sable Doré","brn":"C26237865","vat":"","address":"Les Glaieuls, Petit Verger, Pointe aux Sables","phone":"5858 9125","whatsapp":"23058589125","email":"marieyanna@kmpmoris.com"},"juice":{"number":"","name":"KMP Distribution Moris Ltd"},"bank":{"name":"MCB","account_name":"KMP Distribution Moris Ltd","account_number":"000456869883","iban":"","swift":""},"pricing":{"min_grams":200,"step":100,"pack_price":750,"tiers":[{"from":200,"price":1.2},{"from":500,"price":1},{"from":1000,"price":0.85}]},"delivery":{"hours":36,"fee":100,"free_from":500},"included_wicks":15,"extras":[{"id":"meches10","name":"Mèches supplémentaires (lot de 10)","price":100,"active":true}]}
+insert into public.settings (id, data) values (1, '{"company":{"name":"KMP Distribution Moris Ltd","brand":"Sable Doré","brn":"C26237865","vat":"","address":"Les Glaieuls, Petit Verger, Pointe aux Sables","phone":"5858 9125","whatsapp":"23058589125","email":"marieyanna@kmpmoris.com"},"juice":{"number":"","name":"KMP Distribution Moris Ltd"},"bank":{"name":"MCB","account_name":"KMP Distribution Moris Ltd","account_number":"000456869883","iban":"","swift":""},"pricing":{"min_grams":200,"step":100,"pack_price":750,"tiers":[{"from":200,"price":1.2},{"from":500,"price":1},{"from":1000,"price":0.85}]},"delivery":{"hours":36,"fee":100,"free_from":0,"pickup":true,"pickup_address":"Les Glaieuls, Petit Verger, Pointe aux Sables","pickup_note":"Nous vous contactons pour convenir de l''heure du retrait."},"included_wicks":15,"extras":[{"id":"meches10","name":"Mèches supplémentaires (lot de 10)","price":100,"active":true}]}
 '::jsonb) on conflict (id) do nothing;
 
 insert into public.colors (name, hex, description, sort)

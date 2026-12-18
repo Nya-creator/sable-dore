@@ -54,9 +54,9 @@
       <div class="bar"><h2 style="margin:0;flex:1">Commandes</h2><button class="btn sm ghost" id="reload">Actualiser</button></div>
       <div class="bar"><div class="chips">${Object.keys(labels).map(k => `<button class="chip ${k === filter ? "on" : ""}" data-f="${k}">${labels[k]} (${ORDERS.filter(groups[k]).length})</button>`).join("")}</div>
         <input id="q" type="search" placeholder="Chercher un nom, un téléphone, un numéro…" value="${esc(search)}"></div>
-      ${list.length ? `<table class="t stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Téléphone</th><th class="n">Total</th><th>Statut</th><th></th></tr></thead><tbody>
+      ${list.length ? `<table class="t stack"><thead><tr><th>N°</th><th>Date</th><th>Client</th><th>Téléphone</th><th class="n">Total</th><th>Réception</th><th>Statut</th><th></th></tr></thead><tbody>
       ${list.map(o => `<tr>${td("N°", esc(o.number))}${td("Date", esc(fdate(o.created_at)))}${td("Client", esc(o.name))}${td("Téléphone", esc(o.phone))}${td("Total", rs(o.total), "n")}
-        ${td("Statut", `<span class="st ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span>`)}${td("", `<button class="btn sm" data-open="${esc(o.id)}">Ouvrir</button>`)}</tr>`).join("")}
+        ${td("Réception", o.delivery_mode === "retrait" ? "Retrait" : "Livraison")}${td("Statut", `<span class="st ${esc(o.status)}">${STATUS[o.status] || esc(o.status)}</span>`)}${td("", `<button class="btn sm" data-open="${esc(o.id)}">Ouvrir</button>`)}</tr>`).join("")}
       </tbody></table>` : `<p class="empty">Aucune commande dans cette liste.</p>`}</div>`;
     document.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { filter = b.dataset.f; vOrders(); });
     const qi = $("#q"); qi.oninput = () => { search = qi.value; const pos = qi.selectionStart; vOrders(); const n = $("#q"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -76,7 +76,7 @@
       <p><span class="st ${esc(o.status)}">${STATUS[o.status]}</span>${o.invoice_number ? ` · Facture <b>${esc(o.invoice_number)}</b> du ${esc(fdate(o.paid_at, false))} · ${esc(o.payment_method || "Juice")}` : ""}</p>
       <div class="det">
         <div>
-          <h3>Client</h3><p><b>${esc(o.name)}</b><br>${esc(o.phone)} · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>${o.email ? "<br>" + esc(o.email) : ""}<br>${esc(o.address)}${o.notes ? `<br><i>Note : ${esc(o.notes)}</i>` : ""}</p>
+          <h3>Client</h3><p><span class="st ${o.delivery_mode === "retrait" ? "livree" : ""}">${o.delivery_mode === "retrait" ? "Retrait sur place" : "Livraison à domicile"}</span><br><b>${esc(o.name)}</b><br>${esc(o.phone)} · <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a>${o.email ? "<br>" + esc(o.email) : ""}<br>${esc(o.address)}${o.notes ? `<br><i>Note : ${esc(o.notes)}</i>` : ""}</p>
           <h3>Contenu</h3><ul style="padding-left:18px">${lines}</ul>
           <p>Total : <b>${rs(o.total)}</b>${o.eta ? `<br>Livraison promise avant le <b>${esc(fdate(o.eta))}</b>` : ""}</p>
         </div>
@@ -85,6 +85,16 @@
           <div class="proof">${proof ? (isImg ? `<a href="${esc(proof)}" target="_blank" rel="noopener"><img src="${esc(proof)}" alt="Preuve de paiement"></a>` : `<a class="btn sm ghost" href="${esc(proof)}" target="_blank" rel="noopener">Ouvrir le fichier</a>`) + `<p class="muted">Reçue le ${esc(fdate(o.proof_at))}${o.proof_by_admin ? " (ajoutée par vous)" : ""}</p>` : `<p class="muted">Aucune preuve envoyée pour l'instant.</p>`}</div>
         </div>
       </div>
+      ${o.invoice_number || o.status === "annulee" ? "" : `<div class="panel" style="border:1.5px solid var(--line);box-shadow:none;margin-top:12px">
+        <h3>Livraison de cette commande</h3>
+        <p style="margin:0 0 10px">Actuellement : <b>${+o.delivery_fee > 0 ? rs(o.delivery_fee) : "offerte"}</b> · Total : <b>${rs(o.total)}</b></p>
+        ${o.proof_at ? `<p class="muted" style="margin:0 0 10px">⚠️ La cliente a déjà envoyé une preuve de paiement pour ${rs(o.total)}. Si vous changez la livraison, prévenez-la du nouveau montant.</p>` : ""}
+        <div class="inline">
+          <button type="button" class="btn sm ghost" id="fee-free" ${+o.delivery_fee > 0 ? "" : "disabled"}>Offrir la livraison</button>
+          <label class="check">ou facturer <input type="number" id="fee-val" min="0" step="1" value="${+o.delivery_fee > 0 ? +o.delivery_fee : +S.delivery.fee || 0}" style="width:110px"> Rs</label>
+          <button type="button" class="btn sm" id="fee-set">Appliquer</button>
+        </div>
+      </div>`}
       ${o.invoice_number ? "" : `<div class="panel" style="background:var(--sand-2);box-shadow:none;margin-top:12px">
         <h3>Valider le paiement</h3>
         <p class="muted">Vérifiez d'abord sur Juice ou sur votre compte bancaire que ${rs(o.total)} est bien arrivé. La validation crée la facture et compte la vente.</p>
@@ -111,6 +121,14 @@
       try { await api.validatePayment(o.id, $("#p-ref").value.trim(), $("#p-file").files[0] || null, $("#p-method").value); await after("Paiement validé, facture émise"); }
       catch (x) { b.disabled = false; b.textContent = "Valider le paiement et émettre la facture"; toast("Erreur : " + x.message); }
     };
+    const setFee = async v => {
+      v = Math.max(0, Math.round(+v || 0));
+      const total = Math.round((+o.subtotal + v) * 100) / 100;
+      try { await api.updateOrder(o.id, { delivery_fee: v, total }); after(v ? `Livraison ${rs(v)} : nouveau total ${rs(total)}` : `Livraison offerte : nouveau total ${rs(total)}`); }
+      catch (x) { toast("Erreur : " + x.message); }
+    };
+    if ($("#fee-free")) $("#fee-free").onclick = () => setFee(0);
+    if ($("#fee-set")) $("#fee-set").onclick = () => setFee($("#fee-val").value);
     if ($("#deliv")) $("#deliv").onclick = async () => { await api.updateOrder(o.id, { status: "livree", delivered_at: new Date().toISOString() }); after("Commande marquée livrée"); };
     if ($("#cancel")) $("#cancel").onclick = async () => {
       const b = $("#cancel"); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Confirmer l'annulation"; b.classList.add("coral"); return; }
@@ -158,12 +176,12 @@
 
     /* Relevé détaillé : une ligne par article, avec toutes les infos acheteur */
     $("#csv").onclick = () => {
-      const head = ["Facture", "Date paiement", "Commande", "Date commande", "Client", "Téléphone", "E-mail", "Adresse de livraison", "Note client",
+      const head = ["Facture", "Date paiement", "Commande", "Date commande", "Client", "Téléphone", "E-mail", "Mode de réception", "Adresse de livraison", "Note client",
         "Article", "Grammes", "Paquets 1 kg", "Quantité", "Prix unitaire (Rs)", "Montant ligne (Rs)", "Sous-total (Rs)", "Livraison (Rs)", "Total facture (Rs)", "Mode de paiement", "Référence", "Statut"];
       const rows = [head];
       for (const o of list) {
         const pg = +(o.per_gram ?? 0), pp = +(o.pack_price ?? S.pricing.pack_price);
-        const base = [o.invoice_number, dayKey(o.paid_at), o.number, dayKey(o.created_at), o.name, o.phone, o.email || "", o.address, o.notes || ""];
+        const base = [o.invoice_number, dayKey(o.paid_at), o.number, dayKey(o.created_at), o.name, o.phone, o.email || "", o.delivery_mode === "retrait" ? "Retrait sur place" : "Livraison", o.address, o.notes || ""];
         const tail = [o.subtotal, o.delivery_fee || 0, o.total, o.payment_method || "Juice", o.payment_ref || "", STATUS[o.status] || o.status];
         const lines = [];
         for (const i of o.items || []) {
@@ -413,7 +431,9 @@
         <button type="button" class="btn sm ghost" id="add-t" style="margin-bottom:18px">Ajouter un palier</button>
         <div class="grid2">${f("s-pack", "Prix du paquet de 1 kg (Rs)", p.pack_price, "number", 'min="0" step="1"')}${f("s-min", "Minimum par couleur au détail (g)", p.min_grams, "number", 'min="1" step="1"')}
         ${f("s-step", "Pas d'ajout (g)", p.step, "number", 'min="1" step="1"')}${f("s-fee", "Frais de livraison (Rs)", S.delivery.fee, "number", 'min="0" step="1"')}${f("s-free", "Livraison offerte à partir de (Rs d'achat, 0 = jamais offerte)", S.delivery.free_from ?? 0, "number", 'min="0" step="1"')}
-        ${f("s-h", "Délai de livraison maximum (heures)", S.delivery.hours, "number", 'min="1" step="1"')}${f("s-w", "Mèches offertes avec chaque commande", S.included_wicks ?? 15, "number", 'min="0" step="1"')}</div>
+        ${f("s-h", "Délai de livraison maximum (heures)", S.delivery.hours, "number", 'min="1" step="1"')}
+        <div class="field"><label class="check" style="min-height:48px"><input type="checkbox" id="s-pick" ${S.delivery.pickup !== false ? "checked" : ""}> Proposer le retrait sur place (gratuit)</label></div>
+        ${f("s-paddr", "Adresse de retrait", S.delivery.pickup_address || "")}${f("s-pnote", "Message pour le retrait", S.delivery.pickup_note || "")}${f("s-w", "Mèches offertes avec chaque commande", S.included_wicks ?? 15, "number", 'min="0" step="1"')}</div>
       </div>
       <div class="panel"><h2>Paiement</h2><p class="muted">Ces coordonnées s'affichent sur la page de paiement, sur les reçus et sur les factures. Si le numéro Juice est vide, la page de paiement explique comment payer par Juice directement sur votre compte bancaire.</p>
         <h3>Juice</h3><div class="grid2">${f("s-jn", "Numéro Juice (laisser vide : les clientes paient par Juice sur le compte bancaire)", S.juice.number)}${f("s-jname", "Nom du bénéficiaire affiché", S.juice.name)}</div>
@@ -433,7 +453,7 @@
       const tiers = [...document.querySelectorAll("#tiers .trow")].map(r => ({ from: +r.querySelector('[data-t="from"]').value, price: +r.querySelector('[data-t="price"]').value })).filter(t => t.from > 0 && t.price > 0).sort((a, b) => a.from - b.from);
       if (!tiers.length) { toast("Ajoutez au moins un palier de prix"); return; }
       S = { ...S, pricing: { tiers, pack_price: n("s-pack"), min_grams: n("s-min") || 200, step: n("s-step") || 100 },
-        delivery: { fee: n("s-fee"), free_from: Math.max(0, n("s-free")), hours: n("s-h") || 36 }, included_wicks: Math.max(0, n("s-w")), juice: { number: v("s-jn"), name: v("s-jname") },
+        delivery: { fee: n("s-fee"), free_from: Math.max(0, n("s-free")), hours: n("s-h") || 36, pickup: $("#s-pick").checked, pickup_address: v("s-paddr"), pickup_note: v("s-pnote") }, included_wicks: Math.max(0, n("s-w")), juice: { number: v("s-jn"), name: v("s-jname") },
         bank: { name: v("s-bname"), account_name: v("s-bacc"), account_number: v("s-bnum"), iban: v("s-biban"), swift: v("s-bswift") },
         company: { brand: v("s-brand"), name: v("s-name"), brn: v("s-brn"), vat: v("s-vat"), phone: v("s-phone"), whatsapp: v("s-wa"), email: v("s-email"), address: v("s-addr") } };
       try { await api.saveSettings(S); toast("Réglages enregistrés"); vSettings(); } catch (x) { toast("Erreur : " + x.message); }

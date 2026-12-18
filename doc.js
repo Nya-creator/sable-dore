@@ -36,10 +36,10 @@
       <table class="doc-t"><thead><tr><th>Article</th><th class="n">Qté</th><th class="n">Prix</th><th class="n">Montant</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="3">Sous-total</td><td class="n">${rs(o.subtotal)}</td></tr>
-          <tr><td colspan="3">Livraison</td><td class="n">${o.delivery_fee > 0 ? rs(o.delivery_fee) : "Offerte"}</td></tr>
+          <tr><td colspan="3">${o.delivery_mode === "retrait" ? "Retrait sur place" : "Livraison"}</td><td class="n">${o.delivery_mode === "retrait" && !(o.delivery_fee > 0) ? "Gratuit" : o.delivery_fee > 0 ? rs(o.delivery_fee) : "Offerte"}</td></tr>
           <tr class="tot"><td colspan="3">Total${inv ? " payé" : " à payer"}</td><td class="n">${rs(o.total)}</td></tr></tfoot></table>
       ${status}
-      ${o.eta ? `<p>Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b> (${s.delivery.hours} h maximum).</p>` : `<p>Livraison sous ${s.delivery.hours} h maximum après réception du paiement.</p>`}
+      ${o.delivery_mode === "retrait" ? `<p><b>Retrait sur place :</b> ${esc((s.delivery || {}).pickup_address || c.address)}. ${esc((s.delivery || {}).pickup_note || "")}</p>` : o.eta ? `<p>Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b> (${s.delivery.hours} h maximum).</p>` : `<p>Livraison sous ${s.delivery.hours} h maximum après réception du paiement.</p>`}
       <footer class="doc-f">${payMeans(s).length ? "Paiement : " + payMeans(s).map(esc).join(" · ") + "<br>" : ""}Merci d'avoir choisi ${esc(c.brand)}. Une question ? ${esc(c.email)} · ${esc(c.phone)}</footer>
     </article>`;
   }
