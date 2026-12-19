@@ -31,7 +31,8 @@
     delivery: { hours: 36, fee: 100, free_from: 0, pickup: true, pickup_address: "Les Glaieuls, Petit Verger, Pointe aux Sables", pickup_note: "Nous vous contactons pour convenir de l'heure du retrait." },
     included_wicks: 15,
     cash: true,
-    extras: [{ id: "meches10", name: "Mèches supplémentaires (lot de 10)", price: 100, active: true }]
+    extras: [{ id: "pot711", kind: "pot", name: "Pot droit en verre", dims: "7 × 11 cm", image_url: "", price: 0, cost: 0, active: false }, { id: "meches10", name: "Mèches supplémentaires (lot de 10)", price: 100, cost: 0, active: true }],
+    costs: { sand_per_kg: 0, wick_unit: 0, delivery_unit: 0 }
   };
   const DEFAULT_COLORS = [
     ["Blanc nacré", "#f8f8f6", "Un blanc lumineux, comme l'écume au petit matin."],

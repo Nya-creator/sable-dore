@@ -277,3 +277,12 @@ input.invalid,textarea.invalid{border-color:var(--coral);background:#fdf3ee;box-
 .mode input{width:20px;min-height:20px;margin-top:2px;accent-color:var(--coral)}
 .mode span{display:flex;flex-direction:column}.mode small{color:var(--ink-2);font-size:13px;font-weight:400}
 @media(max-width:600px){.modes{grid-template-columns:minmax(0,1fr)}}
+.pots{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.pot{background:#fff;border:1.5px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column}
+.pot.sel{border-color:var(--coral);box-shadow:0 0 0 3px rgba(184,102,58,.12)}
+.pot-pic{aspect-ratio:1;background:var(--sand-2);display:grid;place-items:center}
+.pot-pic img{width:100%;height:100%;object-fit:cover}.pot-pic svg{width:60%;height:60%}
+.pot-b{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px}
+.pot-b .muted{font-size:13px}.pot-price{font:600 20px "Cormorant Garamond",serif}
+.pot-b .stepper{align-self:flex-start}
+@media(max-width:600px){.pots{grid-template-columns:repeat(2,minmax(0,1fr))}}

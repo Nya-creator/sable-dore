@@ -11,7 +11,7 @@
   const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   let curMonth = monthKey(new Date());
 
-  function toast(msg) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
+  function toast(msg) { document.querySelectorAll(".toast").forEach(x => x.remove()); const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
   const td = (l, v, cls = "") => `<td data-l="${esc(l)}" class="${cls}">${v}</td>`;
 
   /* ---------------- Connexion ---------------- */
@@ -41,7 +41,7 @@
   function route() {
     const tab = (location.hash || "#commandes").slice(1);
     document.querySelectorAll("[data-tab]").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
-    ({ commandes: vOrders, factures: vInvoices, ventes: vSales, catalogue: vCatalogue, stock: vStock, idees: vIdeas, parametres: vSettings, monsite: vSite }[tab] || vOrders)();
+    ({ commandes: vOrders, factures: vInvoices, ventes: vSales, catalogue: vCatalogue, pots: vPots, stock: vStock, resultats: vResults, idees: vIdeas, parametres: vSettings, monsite: vSite }[tab] || vOrders)();
   }
   window.addEventListener("hashchange", route);
 
@@ -143,6 +143,118 @@
           await load(); toast(`Commande modifiée : nouveau total ${rs(r.total)}`); route(); openOrder(o0.id);
         } catch (x) { t.disabled = false; t.textContent = "Enregistrer les modifications"; err.textContent = "Erreur : " + x.message; err.classList.remove("hidden"); }
       }
+    };
+  }
+
+  /* ---------- Pots ---------- */
+  function vPots() {
+    const isPot = e => (e.kind === "pot" || /^pot/i.test(e.id));
+    const others = (S.extras || []).filter(e => !isPot(e));
+    const pots = JSON.parse(JSON.stringify((S.extras || []).filter(isPot)));
+    const draw = () => {
+      $("#view").innerHTML = `<div class="panel"><div class="bar"><h2 style="margin:0;flex:1">Modèles de pots</h2><button class="btn sm" id="add-p">Ajouter un modèle de pot</button><button class="btn sm coral" id="save-p">Enregistrer les pots</button></div>
+        <p class="muted">Chaque modèle s'affiche sur la boutique avec sa photo, ses dimensions et son prix. La cliente choisit les modèles et quantités qu'elle veut. Le coût d'achat sert à calculer votre marge (onglet Résultats).</p>
+        ${pots.length ? `<div class="colors">${pots.map((p, i) => `<div class="ccard" data-p="${i}">
+          <div class="prev" style="height:auto;aspect-ratio:4/3;display:grid;place-items:center;background:var(--sand-2)">${p.image_url ? `<img src="${esc(p.image_url)}" alt="">` : `<span class="muted">Pas encore de photo</span>`}</div>
+          <div class="field"><label>Modèle</label><input data-pk="name" value="${esc(p.name)}" placeholder="ex. Pot droit en verre"></div>
+          <div class="field"><label>Dimensions / contenance</label><input data-pk="dims" value="${esc(p.dims || "")}" placeholder="ex. 7 × 11 cm · 300 ml"></div>
+          <div class="grid2"><div class="field"><label>Prix de vente (Rs)</label><input type="number" min="0" step="1" data-pk="price" value="${+p.price || 0}"></div>
+            <div class="field"><label>Coût d'achat (Rs)</label><input type="number" min="0" step="0.01" data-pk="cost" value="${+p.cost || 0}"></div></div>
+          ${+p.price > 0 ? `<p class="muted" style="margin:-6px 0 10px">Marge par pot : <b>${rs(+p.price - (+p.cost || 0))}</b>${+p.price ? ` (${Math.round((+p.price - (+p.cost || 0)) / +p.price * 100)} %)` : ""}</p>` : ""}
+          <div class="field"><label>${p.image_url ? "Changer la photo" : "Ajouter une photo"}</label><input type="file" accept="image/*" data-pimg></div>
+          <div class="inline"><label class="check"><input type="checkbox" data-pk="active" ${p.active ? "checked" : ""}> En vente</label>${p.image_url ? `<button type="button" class="btn sm ghost" data-pnoimg>Retirer la photo</button>` : ""}<button type="button" class="btn sm ghost" data-pdel>Supprimer</button></div>
+        </div>`).join("")}</div>` : `<p class="empty">Aucun modèle de pot. Cliquez sur « Ajouter un modèle de pot ».</p>`}</div>`;
+    };
+    const sync = () => document.querySelectorAll("[data-p]").forEach(card => { const p = pots[+card.dataset.p]; card.querySelectorAll("[data-pk]").forEach(el => p[el.dataset.pk] = el.type === "checkbox" ? el.checked : el.type === "number" ? Math.max(0, +el.value || 0) : el.value.trim()); });
+    const save = async msg => { sync(); S.extras = [...pots, ...others]; try { await api.saveSettings(S); toast(msg); draw(); } catch (x) { toast("Erreur : " + x.message); } };
+    draw();
+    $("#view").onclick = async e => {
+      const t = e.target, card = t.closest("[data-p]");
+      if (t.id === "add-p") { sync(); pots.push({ id: "pot" + Date.now().toString(36), kind: "pot", name: "Nouveau pot", dims: "", image_url: "", price: 0, cost: 0, active: true }); draw(); return; }
+      if (t.id === "save-p") { const bad = (sync(), pots.find(p => p.active && !(+p.price > 0))); if (bad) { toast(`Indiquez un prix de vente pour « ${bad.name} »`); return; } save("Pots enregistrés : ils sont sur la boutique"); return; }
+      if (!card) return; const p = pots[+card.dataset.p];
+      if (t.closest("[data-pnoimg]")) { sync(); p.image_url = ""; save("Photo retirée"); }
+      if (t.closest("[data-pdel]")) { if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "Confirmer la suppression"; return; } sync(); pots.splice(+card.dataset.p, 1); save("Modèle supprimé"); }
+    };
+    $("#view").onchange = async e => {
+      if (!e.target.matches("[data-pimg]")) return;
+      const f = e.target.files[0]; if (!f) return; sync(); const p = pots[+e.target.closest("[data-p]").dataset.p];
+      toast("Envoi de la photo…"); try { p.image_url = await api.uploadImage(f, 900); save("Photo enregistrée"); } catch (x) { toast("Photo : " + x.message); }
+    };
+  }
+
+  /* ---------- Résultats : chiffre d'affaires, coûts, marge ---------- */
+  let resFrom = curMonth + "-01", resTo = dayKey(new Date());
+  function orderPL(o) {
+    const C = S.costs || {}, sandKg = +C.sand_per_kg || 0, wickU = +C.wick_unit || 0, delU = +C.delivery_unit || 0;
+    const pg = +(o.per_gram ?? 0), pp = +(o.pack_price ?? S.pricing.pack_price);
+    let grams = 0, sandRev = 0; const ex = {};
+    for (const i of o.items || []) { grams += (+i.grams || 0) + (+i.packs || 0) * 1000; sandRev += (+i.grams || 0) * pg + (+i.packs || 0) * pp; }
+    for (const e of o.extras || []) {
+      const ref = (S.extras || []).find(x => x.id === e.id) || {};
+      const k = e.name; ex[k] = ex[k] || { qty: 0, rev: 0, cost: 0 };
+      ex[k].qty += +e.qty; ex[k].rev += e.qty * e.price; ex[k].cost += e.qty * (+ref.cost || 0);
+    }
+    const wicks = +(o.included_wicks ?? 0), deliv = o.delivery_mode === "retrait" ? 0 : 1;
+    return { grams, sandRev: Math.round(sandRev * 100) / 100, sandCost: grams / 1000 * sandKg, ex, wicks, wickCost: wicks * wickU, delivRev: +o.delivery_fee || 0, delivCost: deliv * delU, delivCount: deliv };
+  }
+  function vResults() {
+    const C = S.costs || {};
+    const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+    const presets = [["Ce mois", `${y}-${pad(m + 1)}-01`, dayKey(now)], ["Mois dernier", dayKey(new Date(y, m - 1, 1)), dayKey(new Date(y, m, 0))], ["Cette année", `${y}-01-01`, dayKey(now)]];
+    const list = ORDERS.filter(o => isSale(o) && dayKey(o.paid_at) >= resFrom && dayKey(o.paid_at) <= resTo);
+    const T = { grams: 0, sandRev: 0, sandCost: 0, wicks: 0, wickCost: 0, delivRev: 0, delivCost: 0, delivCount: 0 }, EX = {};
+    for (const o of list) { const p = orderPL(o); for (const k in T) T[k] += p[k]; for (const k in p.ex) { EX[k] = EX[k] || { qty: 0, rev: 0, cost: 0 }; for (const f of ["qty", "rev", "cost"]) EX[k][f] += p.ex[k][f]; } }
+    const exRev = Object.values(EX).reduce((a, e) => a + e.rev, 0), exCost = Object.values(EX).reduce((a, e) => a + e.cost, 0);
+    const rev = T.sandRev + exRev + T.delivRev, cost = T.sandCost + exCost + T.wickCost + T.delivCost, margin = rev - cost;
+    const pct = v => rev > 0 ? Math.round(v / rev * 100) + " %" : "—";
+    const line = (name, qty, r, c) => `<tr>${td("Poste", name)}${td("Quantité", qty, "n")}${td("Ventes", r != null ? rs(r) : "—", "n")}${td("Coût d'achat", rs(c), "n")}${td("Marge", r != null ? rs(r - c) : rs(-c), "n")}${td("Taux", r ? Math.round((r - c) / r * 100) + " %" : "—", "n")}</tr>`;
+    const missing = [!(+C.sand_per_kg) && "le coût du sable", (S.extras || []).some(e => e.active && !(+e.cost)) && "le coût de certains articles (onglet Catalogue)"].filter(Boolean);
+    // par mois sur l'année
+    const yr = resTo.slice(0, 4), months = MONTHS.map((n, i) => {
+      const ms = ORDERS.filter(o => isSale(o) && monthKey(o.paid_at) === `${yr}-${pad(i + 1)}`);
+      let r = 0, c = 0; for (const o of ms) { const p = orderPL(o); const er = Object.values(p.ex).reduce((a, e) => a + e.rev, 0), ec = Object.values(p.ex).reduce((a, e) => a + e.cost, 0); r += p.sandRev + er + p.delivRev; c += p.sandCost + ec + p.wickCost + p.delivCost; }
+      return [n, r, c];
+    });
+    const maxR = Math.max(1, ...months.map(x => x[1]));
+    $("#view").innerHTML = `
+      <div class="bar"><h2 style="margin:0;flex:1">Résultats</h2>
+        <label class="check">Du <input type="date" id="r-from" value="${resFrom}" style="width:auto"></label><label class="check">au <input type="date" id="r-to" value="${resTo}" style="width:auto"></label>
+        <div class="chips">${presets.map(p => `<button class="chip ${p[1] === resFrom && p[2] === resTo ? "on" : ""}" data-rp="${p[1]}|${p[2]}">${p[0]}</button>`).join("")}</div></div>
+      <div class="kpis">
+        <div class="kpi main"><span>Chiffre d'affaires</span><b>${rs(rev)}</b><span>${list.length} vente${list.length > 1 ? "s" : ""} payée${list.length > 1 ? "s" : ""}</span></div>
+        <div class="kpi"><span>Coûts d'achat</span><b>${rs(cost)}</b></div>
+        <div class="kpi"><span>Marge brute</span><b style="color:${margin >= 0 ? "var(--ok)" : "var(--coral)"}">${rs(margin)}</b></div>
+        <div class="kpi"><span>Taux de marge</span><b>${pct(margin)}</b></div>
+      </div>
+      ${missing.length ? `<div class="err-box">Pour une marge exacte, renseignez ${missing.join(" et ")}.</div>` : ""}
+      <div class="panel"><h3>Détail par poste</h3>
+        <table class="t stack"><thead><tr><th>Poste</th><th class="n">Quantité</th><th class="n">Ventes</th><th class="n">Coût d'achat</th><th class="n">Marge</th><th class="n">Taux</th></tr></thead><tbody>
+          ${line("Sable de cire", kg(T.grams), T.sandRev, T.sandCost)}
+          ${Object.entries(EX).map(([k, e]) => line(esc(k), e.qty, e.rev, e.cost)).join("")}
+          ${line("Mèches offertes", T.wicks, null, T.wickCost)}
+          ${line("Livraisons", T.delivCount, T.delivRev, T.delivCost)}
+        </tbody><tfoot><tr><td>Total</td><td></td><td class="n">${rs(rev)}</td><td class="n">${rs(cost)}</td><td class="n">${rs(margin)}</td><td class="n">${pct(margin)}</td></tr></tfoot></table>
+      </div>
+      <div class="panel"><h3>Par mois · ${yr}</h3>
+        <div class="bars">${months.map(([n, r, c]) => `<div class="brow" style="grid-template-columns:70px minmax(0,1fr) 210px"><span>${n}</span><div class="trk" style="position:relative"><div class="fill" style="width:${(r / maxR * 100).toFixed(1)}%;background:var(--sand)"></div><div class="fill" style="position:absolute;left:0;top:0;width:${(Math.max(0, r - c) / maxR * 100).toFixed(1)}%;background:var(--ok)"></div></div><span class="v">${r ? `${rs(r)} · marge ${rs(r - c)}` : "—"}</span></div>`).join("")}</div>
+        <p class="muted" style="margin-top:8px">Barre claire : chiffre d'affaires · barre verte : marge.</p>
+      </div>
+      <div class="panel"><h3>Vos coûts d'achat</h3>
+        <div class="grid2">
+          <div class="field"><label for="c-sand">Coût d'achat du sable (Rs par kg)</label><input type="number" min="0" step="0.01" id="c-sand" value="${+(C.sand_per_kg || 0)}"></div>
+          <div class="field"><label for="c-wick">Coût d'achat d'une mèche (Rs)</label><input type="number" min="0" step="0.01" id="c-wick" value="${+(C.wick_unit || 0)}"></div>
+          <div class="field"><label for="c-del">Coût réel d'une livraison pour vous (Rs, essence…)</label><input type="number" min="0" step="1" id="c-del" value="${+(C.delivery_unit || 0)}"></div>
+        </div>
+        <p class="muted">Le coût d'achat des pots et autres articles se règle dans l'onglet <a href="#catalogue">Catalogue</a>, section « Pots et articles en supplément ». Les marges sont calculées avec vos coûts actuels.</p>
+        <button class="btn coral" id="c-save">Enregistrer les coûts</button>
+      </div>`;
+    const setR = (f, t) => { if (f && t) { resFrom = f <= t ? f : t; resTo = f <= t ? t : f; vResults(); } };
+    $("#r-from").onchange = $("#r-to").onchange = () => setR($("#r-from").value, $("#r-to").value);
+    document.querySelectorAll("[data-rp]").forEach(b => b.onclick = () => setR(...b.dataset.rp.split("|")));
+    $("#c-save").onclick = async () => {
+      S.costs = { sand_per_kg: Math.max(0, +$("#c-sand").value || 0), wick_unit: Math.max(0, +$("#c-wick").value || 0), delivery_unit: Math.max(0, +$("#c-del").value || 0) };
+      try { await api.saveSettings(S); toast("Coûts enregistrés"); vResults(); } catch (x) { toast("Erreur : " + x.message); }
     };
   }
 
@@ -425,7 +537,7 @@
         <div class="field"><label>${c.image_url ? "Changer la photo" : "Ajouter une photo"}</label><input type="file" accept="image/*" data-img></div>
         <div class="inline"><button class="btn sm" data-save>Enregistrer</button>${c.image_url ? `<button class="btn sm ghost" data-noimg>Retirer la photo</button>` : ""}<button class="btn sm ghost" data-del>Supprimer</button></div>
       </div>`).join("")}</div></div>
-      <div class="panel"><h2>Articles en supplément</h2><p class="muted">Vendus en plus du sable, par exemple des mèches supplémentaires. Les mèches offertes avec chaque commande se règlent dans l'onglet « Société, paiement, prix ».</p><div id="ex-list"></div>
+      <div class="panel"><h2>Accessoires en supplément</h2><p class="muted">Vendus en plus du sable : mèches supplémentaires, parfums… Les pots se gèrent dans l'onglet <a href="#pots">Pots</a>. Le coût d'achat sert à calculer votre marge (onglet Résultats). Les mèches offertes avec chaque commande se règlent dans l'onglet « Société, paiement, prix ».</p><div id="ex-list"></div>
         <div class="inline"><button class="btn sm ghost" id="add-x">Ajouter un article</button><button class="btn sm" id="save-x">Enregistrer les articles</button></div></div>`;
     const card = el => el.closest("[data-c]"), get = el => COLORS[+card(el).dataset.c];
     const read = (el) => { const c = { ...get(el) }; card(el).querySelectorAll("[data-k]").forEach(i => c[i.dataset.k] = i.type === "checkbox" ? i.checked : i.type === "number" ? +i.value : i.value); return c; };
@@ -458,15 +570,18 @@
       const m = $("#bulk-msg"); m.textContent = `${done} couleur${done > 1 ? "s" : ""} ajoutée${done > 1 ? "s" : ""} au catalogue et mise${done > 1 ? "s" : ""} en vente. Vérifiez les noms ci-dessous.`; m.classList.remove("hidden");
     };
     $("#add-c").onclick = () => save({ name: "Nouvelle couleur", hex: "#c8a878", description: "", image_url: "", active: false, sort: COLORS.length }, "Couleur ajoutée (masquée tant que « En vente » n'est pas coché)");
-    const exs = JSON.parse(JSON.stringify(S.extras || []));
-    const drawEx = () => $("#ex-list").innerHTML = exs.map((e, i) => `<div class="trow" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto auto" data-x="${i}">
-      <div><label>Article</label><input data-xk="name" value="${esc(e.name)}"></div><div><label>Prix (Rs)</label><input type="number" min="0" step="1" data-xk="price" value="${+e.price}"></div>
+    const isPot = e => (e.kind === "pot" || /^pot/i.test(e.id));
+    const potsKeep = (S.extras || []).filter(isPot);
+    const exs = JSON.parse(JSON.stringify((S.extras || []).filter(e => !isPot(e))));
+    const drawEx = () => $("#ex-list").innerHTML = exs.map((e, i) => `<div class="trow" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto auto" data-x="${i}">
+      <div><label>Article</label><input data-xk="name" value="${esc(e.name)}"></div><div><label>Prix de vente (Rs)</label><input type="number" min="0" step="1" data-xk="price" value="${+e.price}"></div>
+      <div><label>Coût d'achat (Rs)</label><input type="number" min="0" step="0.01" data-xk="cost" value="${+(e.cost || 0)}"></div>
       <label class="check" style="min-height:48px"><input type="checkbox" data-xk="active" ${e.active ? "checked" : ""}> En vente</label><button class="btn sm ghost" data-xdel>Retirer</button></div>`).join("") || `<p class="muted">Aucun article.</p>`;
     drawEx();
-    $("#ex-list").oninput = $("#ex-list").onchange = e => { const r = e.target.closest("[data-x]"); if (!r) return; const k = e.target.dataset.xk; exs[+r.dataset.x][k] = k === "active" ? e.target.checked : k === "price" ? +e.target.value : e.target.value; };
+    $("#ex-list").oninput = $("#ex-list").onchange = e => { const r = e.target.closest("[data-x]"); if (!r) return; const k = e.target.dataset.xk; exs[+r.dataset.x][k] = k === "active" ? e.target.checked : (k === "price" || k === "cost") ? +e.target.value : e.target.value; };
     $("#ex-list").onclick = e => { const d = e.target.closest("[data-xdel]"); if (d) { exs.splice(+d.closest("[data-x]").dataset.x, 1); drawEx(); } };
-    $("#add-x").onclick = () => { exs.push({ id: "x" + Date.now().toString(36), name: "Nouvel article", price: 0, active: true }); drawEx(); };
-    $("#save-x").onclick = async () => { S.extras = exs; try { await api.saveSettings(S); toast("Articles enregistrés"); } catch (x) { toast("Erreur : " + x.message); } };
+    $("#add-x").onclick = () => { exs.push({ id: "x" + Date.now().toString(36), name: "Nouvel article", price: 0, cost: 0, active: true }); drawEx(); };
+    $("#save-x").onclick = async () => { S.extras = [...potsKeep, ...exs]; try { await api.saveSettings(S); toast("Articles enregistrés"); } catch (x) { toast("Erreur : " + x.message); } };
   }
 
   /* ---------------- Mon site : textes et photo d'accueil ---------------- */

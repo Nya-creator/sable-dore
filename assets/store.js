@@ -134,8 +134,14 @@
           <button type="button" data-act="g+" data-id="${esc(c.id)}" aria-label="Ajouter">+</button></div></div></div>
         <div class="q">${stepper("Paquets 1 kg", "p", c.id, q.packs || 0)}</div></div>`;
     }).join("");
-    const exs = (S.extras || []).filter(e => e.active);
-    $("#extras-rows").innerHTML = exs.map(e => `<div class="row"><span class="dot" style="background:#f5ecdc"></span>
+    const isPot = e => (e.kind === "pot" || /^pot/i.test(e.id));
+    const pots = (S.extras || []).filter(e => e.active && isPot(e)), exs = (S.extras || []).filter(e => e.active && !isPot(e));
+    $("#pots-wrap").classList.toggle("hidden", !pots.length);
+    $("#pots").innerHTML = pots.map(e => `<div class="pot ${(ex[e.id] || 0) > 0 ? "sel" : ""}">
+      <div class="pot-pic">${e.image_url ? `<img src="${esc(e.image_url)}" alt="${esc(e.name)}" loading="lazy">` : `<svg viewBox="0 0 120 120" aria-hidden="true"><ellipse cx="60" cy="104" rx="30" ry="5" fill="rgba(60,40,20,.15)"/><rect x="34" y="28" width="52" height="74" rx="8" fill="rgba(255,255,255,.6)" stroke="#34332e" stroke-opacity=".45" stroke-width="2"/><rect x="40" y="36" width="5" height="56" rx="2.5" fill="#fff"/></svg>`}</div>
+      <div class="pot-b"><b>${esc(e.name)}</b>${e.dims ? `<span class="muted">${esc(e.dims)}</span>` : ""}<span class="pot-price">${rs(e.price)}</span>
+      ${stepper("Quantité", "x", e.id, ex[e.id] || 0)}</div></div>`).join("");
+    $("#extras-rows").innerHTML = (exs.length ? `<div class="row" style="display:block;background:var(--sand-2)"><b>Accessoires</b> <span class="muted">— à ajouter si besoin</span></div>` : "") + exs.map(e => `<div class="row"><span class="dot" style="background:#f5ecdc"></span>
       <div><div class="nm">${esc(e.name)}</div><div class="sub">${rs(e.price)} l'unité</div></div><div></div>
       <div class="q">${stepper("Quantité", "x", e.id, ex[e.id] || 0)}</div></div>`).join("");
     $("#extras-rows").classList.toggle("hidden", !exs.length);
