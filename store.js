@@ -364,9 +364,10 @@
         <div id="pay-err" class="err-box hidden"></div>
         <button class="btn coral" id="send-proof" style="width:100%;margin-top:16px" disabled>Envoyer ma preuve de paiement</button>
         <p class="muted" style="margin-top:14px">Vous n'arrivez pas à envoyer la capture ? Envoyez-la sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> ou à ${esc(c.email)} avec la référence ${esc(o.number)} : nous enregistrons le paiement pour vous.</p>
-        <div class="hero-cta" style="margin-top:14px"><button class="btn ghost" id="pay-later">Terminer : paiement à la livraison ou plus tard</button><button class="btn ghost" id="new-order2">Nouvelle commande</button></div>
+        <div class="hero-cta" style="margin-top:14px"><button class="btn ghost" id="pay-later">Payer plus tard (espèces à la livraison, Juice ou virement)</button><button class="btn ghost" id="due-inv">Ma facture (montant dû)</button><button class="btn ghost" id="new-order2">Nouvelle commande</button></div>
         <div id="later-msg" class="ok-box hidden"></div>`;
       $("#new-order2").onclick = newOrder;
+      $("#due-inv").onclick = () => SD.doc.show("due", o, S);
       $("#pay-later").onclick = () => {
         const m = $("#later-msg");
         m.innerHTML = `Commande <b>${esc(o.number)}</b> bien enregistrée (${rs(o.total)}). Le paiement pourra être fait plus tard, par Juice ou virement avec la référence ${esc(o.number)}.<br><button class="btn sm" id="new-order3" style="margin-top:10px">Saisir une nouvelle commande</button>`;

@@ -35,12 +35,13 @@
     } catch (x) { $("#view").innerHTML = `<div class="err-box">Chargement impossible : ${esc(x.message)}. Vérifiez que votre compte est bien administrateur.</div>`; throw x; }
     const n = ORDERS.filter(o => o.status === "preuve_recue").length;
     $("#b-check").textContent = n; $("#b-check").classList.toggle("hidden", !n);
+    updBadge();
   }
 
   function route() {
     const tab = (location.hash || "#commandes").slice(1);
     document.querySelectorAll("[data-tab]").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
-    ({ commandes: vOrders, factures: vInvoices, ventes: vSales, catalogue: vCatalogue, idees: vIdeas, parametres: vSettings, monsite: vSite }[tab] || vOrders)();
+    ({ commandes: vOrders, factures: vInvoices, ventes: vSales, catalogue: vCatalogue, stock: vStock, idees: vIdeas, parametres: vSettings, monsite: vSite }[tab] || vOrders)();
   }
   window.addEventListener("hashchange", route);
 
@@ -63,16 +64,160 @@
     $("#reload").onclick = async () => { await load(); vOrders(); toast("Commandes à jour"); };
   }
 
+  /* ---------- Modifier une commande non payée ---------- */
+  function editOrder(o0) {
+    const o = JSON.parse(JSON.stringify(o0));
+    const items = (o.items || []).map(i => ({ id: i.id, grams: +i.grams || 0, packs: +i.packs || 0 }));
+    const exq = {}; (o.extras || []).forEach(e => exq[e.id] = +e.qty || 0);
+    let fee = +o.delivery_fee || 0, feeTouched = false;
+    const box = $("#ord-box"), colorOpts = sel => COLORS.map(c => `<option value="${esc(c.id)}" ${c.id === sel ? "selected" : ""}>${esc(c.name)}${c.active ? "" : " (masquée)"}</option>`).join("");
+    const extrasAll = (S.extras || []).filter(e => e.active || exq[e.id]);
+    const calc = () => {
+      const its = items.filter(i => i.grams || i.packs).map(i => { const c = COLORS.find(x => x.id === i.id) || {}; return { id: i.id, name: c.name || "?", hex: c.hex || "#ccc", grams: i.grams, packs: i.packs }; });
+      const xs = extrasAll.filter(e => exq[e.id] > 0).map(e => ({ id: e.id, name: e.name, price: +e.price, qty: exq[e.id] }));
+      const mode = $("#e-mode").value, pr = price(S, its, xs, mode);
+      if (!feeTouched) fee = pr.fee;
+      return { its, xs, pr, mode, total: Math.round((pr.subtotal + fee) * 100) / 100 };
+    };
+    const draw = () => {
+      box.innerHTML = `<div class="modal-bar"><button class="btn sm ghost" id="e-cancel">Annuler les modifications</button></div>
+        <h2>Modifier la commande ${esc(o.number)}</h2>
+        ${o.proof_at ? `<div class="err-box">La cliente a déjà envoyé une preuve de paiement pour ${rs(o0.total)}. Si le total change, prévenez-la.</div>` : ""}
+        <div class="panel" style="box-shadow:none;border:1.5px solid var(--line)"><h3>Cliente</h3>
+          <div class="grid2"><div class="field"><label>Nom</label><input id="e-name" value="${esc(o.name)}"></div><div class="field"><label>Téléphone</label><input id="e-phone" value="${esc(o.phone)}"></div>
+          <div class="field"><label>E-mail</label><input id="e-email" value="${esc(o.email || "")}"></div>
+          <div class="field"><label>Réception</label><select id="e-mode"><option value="livraison" ${o.delivery_mode !== "retrait" ? "selected" : ""}>Livraison à domicile</option><option value="retrait" ${o.delivery_mode === "retrait" ? "selected" : ""}>Retrait sur place</option></select></div></div>
+          <div class="field"><label>Adresse</label><input id="e-addr" value="${esc(o.address)}"></div>
+          <div class="field"><label>Note</label><input id="e-notes" value="${esc(o.notes || "")}"></div></div>
+        <div class="panel" style="box-shadow:none;border:1.5px solid var(--line)"><h3>Couleurs</h3>
+          ${items.map((i, k) => `<div class="trow" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) auto" data-ei="${k}">
+            <div><label>Couleur</label><select data-ek="id">${colorOpts(i.id)}</select></div>
+            <div><label>Grammes</label><input type="number" min="0" step="1" data-ek="grams" value="${i.grams}"></div>
+            <div><label>Paquets 1 kg</label><input type="number" min="0" step="1" data-ek="packs" value="${i.packs}"></div>
+            <button type="button" class="btn sm ghost" data-erm="${k}">Retirer</button></div>`).join("")}
+          <button type="button" class="btn sm ghost" id="e-add">Ajouter une couleur</button>
+          ${extrasAll.length ? `<h3 style="margin-top:16px">Articles en supplément</h3>${extrasAll.map(e => `<div class="trow" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)"><div style="align-self:center">${esc(e.name)} (${rs(e.price)})</div><div><label>Quantité</label><input type="number" min="0" step="1" data-ex="${esc(e.id)}" value="${exq[e.id] || 0}"></div></div>`).join("")}` : ""}
+        </div>
+        <div class="panel" style="box-shadow:none;background:var(--sand-2)"><div id="e-sum"></div>
+          <div class="inline" style="margin-top:8px"><label class="check">Livraison <input type="number" min="0" step="1" id="e-fee" style="width:110px"> Rs</label><button type="button" class="btn sm ghost" id="e-fee-auto">Selon le tarif</button></div></div>
+        <div id="e-err" class="err-box hidden"></div>
+        <button class="btn coral" id="e-save">Enregistrer les modifications</button>`;
+      $("#e-fee").value = fee; sum();
+    };
+    const sum = () => {
+      const r = calc();
+      $("#e-sum").innerHTML = `<div class="sum-l"><span>Sable au détail · ${r.pr.grams} g × ${SD.rsg(r.pr.perG)}</span><span>${rs(r.pr.loose)}</span></div>
+        ${r.pr.packs ? `<div class="sum-l"><span>Paquets 1 kg × ${r.pr.packs}</span><span>${rs(r.pr.packTotal)}</span></div>` : ""}
+        ${r.xs.map(e => `<div class="sum-l"><span>${esc(e.name)} × ${e.qty}</span><span>${rs(e.qty * e.price)}</span></div>`).join("")}
+        <div class="sum-l"><span>${r.mode === "retrait" ? "Retrait sur place" : "Livraison"}</span><span>${fee ? rs(fee) : r.mode === "retrait" ? "Gratuit" : "Offerte"}</span></div>
+        <div class="sum-l sum-t"><span>Nouveau total</span><span>${rs(r.total)}</span></div>
+        ${r.total !== +o0.total ? `<p class="muted" style="margin:6px 0 0">Ancien total : ${rs(o0.total)}</p>` : ""}
+        ${r.pr.errors.length ? `<p class="muted" style="color:var(--coral);margin:6px 0 0">Attention : moins de ${S.pricing.min_grams} g pour ${r.pr.errors.map(esc).join(", ")} (autorisé ici, à vous de voir).</p>` : ""}`;
+      if (!feeTouched) $("#e-fee").value = fee;
+    };
+    const sync = () => {
+      document.querySelectorAll("[data-ei]").forEach(row => { const i = items[+row.dataset.ei]; row.querySelectorAll("[data-ek]").forEach(el => i[el.dataset.ek] = el.dataset.ek === "id" ? el.value : Math.max(0, Math.round(+el.value || 0))); });
+      document.querySelectorAll("[data-ex]").forEach(el => exq[el.dataset.ex] = Math.max(0, Math.round(+el.value || 0)));
+      ["name", "phone", "email", "notes"].forEach(k => o[k] = $("#e-" + k).value.trim()); o.address = $("#e-addr").value.trim(); o.delivery_mode = $("#e-mode").value;
+    };
+    draw();
+    box.oninput = box.onchange = e => {
+      if (e.target.id === "e-fee") { feeTouched = true; fee = Math.max(0, Math.round(+e.target.value || 0)); }
+      if (e.target.id === "e-mode") { feeTouched = false; }
+      sync(); sum();
+    };
+    box.onclick = async e => {
+      const t = e.target;
+      if (t.id === "e-cancel") { openOrder(o0.id); return; }
+      if (t.id === "e-add") { sync(); items.push({ id: (COLORS.find(c => c.active) || COLORS[0] || {}).id, grams: S.pricing.min_grams, packs: 0 }); draw(); return; }
+      if (t.dataset.erm != null) { sync(); items.splice(+t.dataset.erm, 1); draw(); return; }
+      if (t.id === "e-fee-auto") { feeTouched = false; sync(); sum(); return; }
+      if (t.id === "e-save") {
+        sync(); const r = calc(), err = $("#e-err");
+        if (!r.its.length && !r.xs.length) { err.textContent = "La commande doit contenir au moins une couleur ou un article."; err.classList.remove("hidden"); return; }
+        if (o.name.length < 2 || o.phone.replace(/\D/g, "").length < 7) { err.textContent = "Nom et téléphone obligatoires."; err.classList.remove("hidden"); return; }
+        t.disabled = true; t.textContent = "Enregistrement…";
+        try {
+          await api.updateOrder(o0.id, { name: o.name, phone: o.phone, email: o.email || null, address: r.mode === "retrait" && !o.address ? "Retrait sur place" : o.address, notes: o.notes || null,
+            delivery_mode: r.mode, items: r.its, extras: r.xs, subtotal: r.pr.subtotal, delivery_fee: fee, total: r.total, per_gram: r.pr.perG, pack_price: S.pricing.pack_price });
+          await load(); toast(`Commande modifiée : nouveau total ${rs(r.total)}`); route(); openOrder(o0.id);
+        } catch (x) { t.disabled = false; t.textContent = "Enregistrer les modifications"; err.textContent = "Erreur : " + x.message; err.classList.remove("hidden"); }
+      }
+    };
+  }
+
+  /* ---------- Stock ---------- */
+  const stockOf = c => {
+    if (c.stock_g == null || c.stock_g === "") return null;
+    const since = c.stock_at ? new Date(c.stock_at).getTime() : 0;
+    let used = 0;
+    for (const o of ORDERS) {
+      if (o.status === "annulee" || new Date(o.created_at).getTime() < since) continue;
+      for (const i of o.items || []) if (i.id === c.id) used += (+i.grams || 0) + (+i.packs || 0) * 1000;
+    }
+    return { start: +c.stock_g, used, left: +c.stock_g - used };
+  };
+  const kg = g => (g / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " kg";
+  function stockAlerts() { const lim = +(S.stock_alert_g ?? 1000); return COLORS.filter(c => { const s = stockOf(c); return s && s.left <= lim; }).length; }
+  function vStock() {
+    const lim = +(S.stock_alert_g ?? 1000);
+    const rows = COLORS.map(c => ({ c, s: stockOf(c) }));
+    const tracked = rows.filter(r => r.s), low = tracked.filter(r => r.s.left > 0 && r.s.left <= lim), out = tracked.filter(r => r.s.left <= 0);
+    const totalLeft = tracked.reduce((a, r) => a + Math.max(0, r.s.left), 0);
+    $("#view").innerHTML = `
+      <div class="bar"><h2 style="margin:0;flex:1">Stock</h2></div>
+      <div class="kpis">
+        <div class="kpi main"><span>Stock restant total</span><b>${kg(totalLeft)}</b><span>${tracked.length} couleur${tracked.length > 1 ? "s" : ""} suivie${tracked.length > 1 ? "s" : ""}</span></div>
+        <div class="kpi"><span>Stock bas (≤ ${kg(lim)})</span><b>${low.length}</b></div>
+        <div class="kpi"><span>Épuisées</span><b>${out.length}</b></div>
+      </div>
+      <div class="panel">
+        <p class="muted">Entrez votre stock de départ pour chaque couleur avec « Fixer le stock ». Chaque commande passée ensuite est déduite automatiquement (au détail et paquets d'1 kg), les commandes annulées sont remises en stock. À la réception d'une nouvelle livraison fournisseur, utilisez « + Arrivage ». Les commandes passées avant la date du stock ne sont pas déduites.</p>
+        <table class="t stack"><thead><tr><th>Couleur</th><th class="n">Stock fixé</th><th class="n">Commandé depuis</th><th class="n">Restant</th><th>État</th><th>Mettre à jour (en grammes)</th></tr></thead><tbody>
+        ${rows.map(({ c, s }) => {
+          const st = !s ? `<span class="st">Non suivi</span>` : s.left <= 0 ? `<span class="st" style="background:#fbe3dc;color:#9e3b22">Épuisé</span>` : s.left <= lim ? `<span class="st preuve_recue">Stock bas</span>` : `<span class="st payee">OK</span>`;
+          const pct = s && s.start > 0 ? Math.max(0, Math.min(100, s.left / s.start * 100)) : 0;
+          return `<tr data-sc="${esc(c.id)}">
+            ${td("Couleur", `<span class="dot" style="display:inline-block;width:16px;height:16px;vertical-align:-3px;background:${esc(c.hex)}"></span> ${esc(c.name)}${c.active ? "" : " <span class='muted'>(masquée)</span>"}`)}
+            ${td("Stock fixé", s ? `${kg(s.start)}<br><span class="muted">le ${esc(fdate(c.stock_at, false))}</span>` : "—", "n")}
+            ${td("Commandé depuis", s ? kg(s.used) : "—", "n")}
+            ${td("Restant", s ? `<b>${kg(s.left)}</b><div class="trk" style="background:var(--sand-2);height:6px;border-radius:3px;margin-top:4px"><div style="width:${pct}%;height:100%;border-radius:3px;background:${s.left <= lim ? "var(--coral)" : "var(--ok)"}"></div></div>` : "—", "n")}
+            ${td("État", st)}
+            ${td("Mettre à jour", `<div class="inline"><input type="number" min="0" step="100" placeholder="ex. 6000" data-sv style="width:110px"><button class="btn sm ghost" data-sadd>+ Arrivage</button><button class="btn sm ghost" data-sset>Fixer le stock</button></div>`)}
+          </tr>`;
+        }).join("")}
+        </tbody></table>
+        <div class="inline" style="margin-top:16px"><label class="check">Alerte « stock bas » à partir de <input type="number" min="0" step="100" id="s-alert" value="${lim}" style="width:110px"> g</label><button class="btn sm ghost" id="s-alert-save">Enregistrer</button></div>
+      </div>`;
+    $("#view").onclick = async e => {
+      const row = e.target.closest("[data-sc]");
+      if (e.target.id === "s-alert-save") { S.stock_alert_g = Math.max(0, +$("#s-alert").value || 0); try { await api.saveSettings(S); toast("Seuil d'alerte enregistré"); vStock(); updBadge(); } catch (x) { toast("Erreur : " + x.message); } return; }
+      if (!row) return;
+      const c = COLORS.find(x => x.id === row.dataset.sc), v = Math.round(+row.querySelector("[data-sv]").value || 0);
+      const add = e.target.closest("[data-sadd]"), set = e.target.closest("[data-sset]");
+      if (!add && !set) return;
+      if (!(v > 0) && !(set && v === 0 && row.querySelector("[data-sv]").value !== "")) { toast("Entrez une quantité en grammes (1 kg = 1000 g)"); return; }
+      let upd;
+      if (set) upd = { ...c, stock_g: v, stock_at: new Date().toISOString() };
+      else { const s = stockOf(c); upd = s ? { ...c, stock_g: s.start + v } : { ...c, stock_g: v, stock_at: new Date().toISOString() }; }
+      try { await api.saveColor(upd); COLORS = await api.listColors(true); vStock(); updBadge(); toast(set ? `Stock de ${c.name} fixé à ${kg(v)}` : `+ ${kg(v)} ajoutés à ${c.name}`); }
+      catch (x) { toast("Erreur : " + x.message); }
+    };
+  }
+  function updBadge() { const n = stockAlerts(), b = $("#b-stock"); if (b) { b.textContent = n; b.classList.toggle("hidden", !n); } }
+
+  function openReceipt(id) { const o = ORDERS.find(x => x.id === id); if (o && o.invoice_number) SD.doc.show("facture", o, S); }
   async function openOrder(id) {
     const o = ORDERS.find(x => x.id === id); if (!o) return;
     const box = $("#ord-box"), m = $("#ord-modal");
+    box.oninput = box.onchange = box.onclick = null;
     let proof = null; try { proof = await api.proofUrl(o); } catch (e) {}
     const isImg = proof && (/^data:image/.test(proof) || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(proof));
     const tel = String(o.phone).replace(/\D/g, ""); const wa = "https://wa.me/" + (tel.length === 8 ? "230" + tel : tel);
     const lines = (o.items || []).map(i => `<li><span class="dot" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;background:${esc(i.hex)}"></span> ${esc(i.name)} : ${i.grams ? i.grams + " g" : ""}${i.grams && i.packs ? " + " : ""}${i.packs ? i.packs + " × 1 kg" : ""}</li>`).join("")
       + (o.extras || []).map(e => `<li>${esc(e.name)} × ${e.qty}</li>`).join("") + (+(o.included_wicks ?? S.included_wicks) ? `<li>Mèches offertes × ${+(o.included_wicks ?? S.included_wicks)}</li>` : "");
     box.innerHTML = `<div class="modal-bar"><button class="btn sm ghost" data-close>Fermer</button></div>
-      <h2>Commande ${esc(o.number)}</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Commande ${esc(o.number)}</h2>${!o.invoice_number && o.status !== "annulee" ? `<button class="btn sm" id="edit-ord">Modifier la commande</button>` : ""}</div>
       <p><span class="st ${esc(o.status)}">${STATUS[o.status]}</span>${o.invoice_number ? ` · Facture <b>${esc(o.invoice_number)}</b> du ${esc(fdate(o.paid_at, false))} · ${esc(o.payment_method || "Juice")}` : ""}</p>
       <div class="det">
         <div>
@@ -97,17 +242,17 @@
       </div>`}
       ${o.invoice_number ? "" : `<div class="panel" style="background:var(--sand-2);box-shadow:none;margin-top:12px">
         <h3>Valider le paiement</h3>
-        <p class="muted">Vérifiez d'abord sur Juice ou sur votre compte bancaire que ${rs(o.total)} est bien arrivé. La validation crée la facture et compte la vente.</p>
+        <p class="muted">Vérifiez d'abord que ${rs(o.total)} est bien arrivé (Juice, compte bancaire ou espèces reçues). La validation crée la facture et compte la vente.</p>
         <div class="grid2">
-          <div class="field"><label for="p-method">Payé par</label><select id="p-method"><option>Juice</option><option>Virement bancaire</option></select></div>
+          <div class="field"><label for="p-method">Payé par</label><select id="p-method"><option>Juice</option><option>Virement bancaire</option>${S.cash !== false ? "<option>Espèces</option>" : ""}</select></div>
           <div class="field"><label for="p-ref">Référence de la transaction (facultatif)</label><input id="p-ref"></div>
           <div class="field"><label for="p-file">${proof ? "Remplacer la preuve (facultatif)" : "Joindre la preuve reçue par WhatsApp / e-mail"}</label><input id="p-file" type="file" accept="image/*,application/pdf"></div>
         </div>
-        <button class="btn coral" id="validate">Valider le paiement et émettre la facture</button>
+        <button class="btn coral" id="validate">Confirmer le paiement reçu et émettre le reçu</button>
       </div>`}
       <div class="bar" style="margin-top:16px">
-        <button class="btn sm ghost" id="see-r">Voir le reçu</button>
-        ${o.invoice_number ? `<button class="btn sm" id="see-f">Voir la facture</button>` : ""}
+        ${o.invoice_number ? `<button class="btn sm" id="see-f">Reçu de paiement</button>` : `<button class="btn sm coral" id="see-due">Facture (montant dû)</button><a class="btn sm ghost" id="wa-due" target="_blank" rel="noopener">Envoyer le montant dû sur WhatsApp</a>`}
+        <button class="btn sm ghost" id="see-r">Reçu de commande</button>
         ${o.status === "payee" ? `<button class="btn sm" id="deliv">Marquer comme livrée</button>` : ""}
         ${!o.invoice_number && o.status !== "annulee" ? `<button class="btn sm ghost" id="cancel">Annuler la commande</button>` : ""}
         ${o.status === "annulee" ? `<button class="btn sm ghost" id="restore">Rétablir la commande</button>` : ""}
@@ -115,11 +260,17 @@
     m.classList.add("open");
     const after = async msg => { await load(); toast(msg); openOrder(id); route(); };
     $("#see-r").onclick = () => SD.doc.show("recu", o, S);
+    if ($("#edit-ord")) $("#edit-ord").onclick = () => editOrder(o);
+    if ($("#see-due")) $("#see-due").onclick = () => SD.doc.show("due", o, S);
+    if ($("#wa-due")) {
+      const txt = `Bonjour ${o.name}, voici votre facture ${S.company.brand} n° ${o.number}.\nMontant dû : ${rs(o.total)}.\nPaiement : ${SD.payMeans(S).join(" ; ")}.\nMerci d'indiquer la référence ${o.number}.\n${S.company.name}`;
+      $("#wa-due").href = "https://wa.me/" + (tel.length === 8 ? "230" + tel : tel) + "?text=" + encodeURIComponent(txt);
+    }
     if ($("#see-f")) $("#see-f").onclick = () => SD.doc.show("facture", o, S);
     if ($("#validate")) $("#validate").onclick = async () => {
       const b = $("#validate"); b.disabled = true; b.textContent = "Validation…";
-      try { await api.validatePayment(o.id, $("#p-ref").value.trim(), $("#p-file").files[0] || null, $("#p-method").value); await after("Paiement validé, facture émise"); }
-      catch (x) { b.disabled = false; b.textContent = "Valider le paiement et émettre la facture"; toast("Erreur : " + x.message); }
+      try { await api.validatePayment(o.id, $("#p-ref").value.trim(), $("#p-file").files[0] || null, $("#p-method").value); await after("Paiement confirmé, reçu émis"); openReceipt(o.id); }
+      catch (x) { b.disabled = false; b.textContent = "Confirmer le paiement reçu et émettre le reçu"; toast("Erreur : " + x.message); }
     };
     const setFee = async v => {
       v = Math.max(0, Math.round(+v || 0));
@@ -437,6 +588,7 @@
       </div>
       <div class="panel"><h2>Paiement</h2><p class="muted">Ces coordonnées s'affichent sur la page de paiement, sur les reçus et sur les factures. Si le numéro Juice est vide, la page de paiement explique comment payer par Juice directement sur votre compte bancaire.</p>
         <h3>Juice</h3><div class="grid2">${f("s-jn", "Numéro Juice (laisser vide : les clientes paient par Juice sur le compte bancaire)", S.juice.number)}${f("s-jname", "Nom du bénéficiaire affiché", S.juice.name)}</div>
+        <div class="field"><label class="check" style="min-height:44px"><input type="checkbox" id="s-cash" ${S.cash !== false ? "checked" : ""}> Accepter les paiements en espèces (à la livraison ou au retrait)</label></div>
         <h3>Virement bancaire</h3><div class="grid2">${f("s-bname", "Banque (ex. MCB, SBM)", bk.name)}${f("s-bacc", "Titulaire du compte", bk.account_name)}
         ${f("s-bnum", "Numéro de compte", bk.account_number)}${f("s-biban", "IBAN (facultatif)", bk.iban)}${f("s-bswift", "Code SWIFT / BIC (facultatif)", bk.swift)}</div></div>
       <div class="panel"><h2>Société (affichée sur le site, les reçus et les factures)</h2><p class="muted">Raison sociale, adresse complète, BRN, TVA, téléphone, WhatsApp et e-mail de support.</p><div class="grid2">
@@ -454,6 +606,7 @@
       if (!tiers.length) { toast("Ajoutez au moins un palier de prix"); return; }
       S = { ...S, pricing: { tiers, pack_price: n("s-pack"), min_grams: n("s-min") || 200, step: n("s-step") || 100 },
         delivery: { fee: n("s-fee"), free_from: Math.max(0, n("s-free")), hours: n("s-h") || 36, pickup: $("#s-pick").checked, pickup_address: v("s-paddr"), pickup_note: v("s-pnote") }, included_wicks: Math.max(0, n("s-w")), juice: { number: v("s-jn"), name: v("s-jname") },
+        cash: $("#s-cash").checked,
         bank: { name: v("s-bname"), account_name: v("s-bacc"), account_number: v("s-bnum"), iban: v("s-biban"), swift: v("s-bswift") },
         company: { brand: v("s-brand"), name: v("s-name"), brn: v("s-brn"), vat: v("s-vat"), phone: v("s-phone"), whatsapp: v("s-wa"), email: v("s-email"), address: v("s-addr") } };
       try { await api.saveSettings(S); toast("Réglages enregistrés"); vSettings(); } catch (x) { toast("Erreur : " + x.message); }

@@ -21,7 +21,9 @@ create table if not exists public.colors (
   description text not null default '',
   image_url text not null default '',
   active boolean not null default true,
-  sort int not null default 0
+  sort int not null default 0,
+  stock_g numeric,
+  stock_at timestamptz
 );
 
 create table if not exists public.admins ( email text primary key );
@@ -47,6 +49,8 @@ create table if not exists public.orders (
 alter table public.orders add column if not exists payment_method text;
 alter table public.orders add column if not exists included_wicks int not null default 0;
 alter table public.orders add column if not exists delivery_mode text not null default 'livraison';
+alter table public.colors add column if not exists stock_g numeric;
+alter table public.colors add column if not exists stock_at timestamptz;
 create index if not exists orders_paid_at on public.orders (paid_at);
 create index if not exists orders_status on public.orders (status);
 
@@ -184,7 +188,7 @@ begin
   select coalesce((data -> 'delivery' ->> 'hours')::int, 36) into h from settings where id = 1;
   update orders set
     invoice_number = 'FAC-' || y || '-' || lpad(n::text, 4, '0'),
-    paid_at = now(), payment_ref = nullif(p_ref, ''), payment_method = case when p_method = 'Virement bancaire' then 'Virement bancaire' else 'Juice' end, status = 'payee',
+    paid_at = now(), payment_ref = nullif(p_ref, ''), payment_method = case when p_method in ('Virement bancaire', 'Espèces') then p_method else 'Juice' end, status = 'payee',
     proof_path = coalesce(p_path, proof_path),
     proof_at = case when p_path is not null then now() else proof_at end,
     proof_by_admin = proof_by_admin or p_path is not null,
@@ -223,7 +227,7 @@ create policy "admin gere catalogue" on storage.objects for all to authenticated
   using (bucket_id = 'catalogue' and public.is_admin()) with check (bucket_id = 'catalogue' and public.is_admin());
 
 -- ---------- Données de départ (modifiables ensuite dans l'admin) ----------
-insert into public.settings (id, data) values (1, '{"company":{"name":"KMP Distribution Moris Ltd","brand":"Sable Doré","brn":"C26237865","vat":"","address":"Les Glaieuls, Petit Verger, Pointe aux Sables","phone":"5858 9125","whatsapp":"23058589125","email":"marieyanna@kmpmoris.com"},"juice":{"number":"","name":"KMP Distribution Moris Ltd"},"bank":{"name":"MCB","account_name":"KMP Distribution Moris Ltd","account_number":"000456869883","iban":"","swift":""},"pricing":{"min_grams":200,"step":100,"pack_price":750,"tiers":[{"from":200,"price":1.2},{"from":500,"price":1},{"from":1000,"price":0.85}]},"delivery":{"hours":36,"fee":100,"free_from":0,"pickup":true,"pickup_address":"Les Glaieuls, Petit Verger, Pointe aux Sables","pickup_note":"Nous vous contactons pour convenir de l''heure du retrait."},"included_wicks":15,"extras":[{"id":"meches10","name":"Mèches supplémentaires (lot de 10)","price":100,"active":true}]}
+insert into public.settings (id, data) values (1, '{"company":{"name":"KMP Distribution Moris Ltd","brand":"Sable Doré","brn":"C26237865","vat":"","address":"Les Glaieuls, Petit Verger, Pointe aux Sables","phone":"5858 9125","whatsapp":"23058589125","email":"marieyanna@kmpmoris.com"},"juice":{"number":"","name":"KMP Distribution Moris Ltd"},"bank":{"name":"MCB","account_name":"KMP Distribution Moris Ltd","account_number":"000456869883","iban":"","swift":""},"pricing":{"min_grams":200,"step":100,"pack_price":750,"tiers":[{"from":200,"price":1.2},{"from":500,"price":1},{"from":1000,"price":0.85}]},"delivery":{"hours":36,"fee":100,"free_from":0,"pickup":true,"pickup_address":"Les Glaieuls, Petit Verger, Pointe aux Sables","pickup_note":"Nous vous contactons pour convenir de l''heure du retrait."},"included_wicks":15,"cash":true,"extras":[{"id":"meches10","name":"Mèches supplémentaires (lot de 10)","price":100,"active":true}]}
 '::jsonb) on conflict (id) do nothing;
 
 insert into public.colors (name, hex, description, sort)

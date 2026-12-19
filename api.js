@@ -30,6 +30,7 @@
     },
     delivery: { hours: 36, fee: 100, free_from: 0, pickup: true, pickup_address: "Les Glaieuls, Petit Verger, Pointe aux Sables", pickup_note: "Nous vous contactons pour convenir de l'heure du retrait." },
     included_wicks: 15,
+    cash: true,
     extras: [{ id: "meches10", name: "Mèches supplémentaires (lot de 10)", price: 100, active: true }]
   };
   const DEFAULT_COLORS = [
@@ -225,6 +226,7 @@
     const acct = [b.name, b.account_name && "au nom de " + b.account_name, "compte n° " + b.account_number, b.iban && "IBAN " + b.iban, b.swift && "SWIFT " + b.swift].filter(Boolean).join(", ");
     if (st.juice && st.juice.number) out.push("Juice au " + st.juice.number + (st.juice.name ? " (" + st.juice.name + ")" : ""));
     if (b.account_number) out.push((st.juice && st.juice.number ? "Virement " : "Juice ou virement ") + acct);
+    if (st.cash !== false) out.push("Espèces à la livraison ou au retrait");
     return out;
   };
   window.SD = { payMeans, api: LIVE ? live : demo, price, esc, rs, rsg, fdate, DEFAULT_SETTINGS };
