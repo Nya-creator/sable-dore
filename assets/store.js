@@ -8,7 +8,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   };
 
-  let S = null, COLORS = [], cart = store.get("sd_cart", {}), ex = store.get("sd_extras", {}), pending = store.get("sd_pending", null), proofFile = null;
+  let mode = "livraison", S = null, COLORS = [], cart = {}, ex = {}, pending = null, proofFile = null;
 
   /* ---------- Le bocal dessiné ---------- */
   let jarN = 0;
@@ -150,7 +150,7 @@
   }
 
   function renderSummary() {
-    const it = items(), xs = extrasList(), pr = price(S, it, xs);
+    const it = items(), xs = extrasList(), pr = price(S, it, xs, curMode());
     const layers = it.map(i => ({ hex: i.hex, w: i.grams + i.packs * 1000 }));
     const tot = layers.reduce((s, l) => s + l.w, 0);
     const h = tot ? Math.min(170, 34 + 136 * Math.min(1, tot / 2500)) : 0;
@@ -162,8 +162,10 @@
       if (pr.packs) html += `<div class="sum-l"><span>Paquets 1 kg × ${pr.packs}</span><span>${rs(pr.packTotal)}</span></div>`;
       for (const e of xs) html += `<div class="sum-l"><span>${esc(e.name)} × ${e.qty}</span><span>${rs(e.qty * e.price)}</span></div>`;
       if (+S.included_wicks) html += `<div class="sum-l"><span>Mèches offertes × ${+S.included_wicks}</span><span>Offertes</span></div>`;
-      html += `<div class="sum-l"><span>Livraison (${S.delivery.hours} h max)</span><span>${pr.fee ? rs(pr.fee) : "Incluse"}</span></div>`;
+      html += pr.pickup ? `<div class="sum-l"><span>Retrait sur place</span><span>Gratuit</span></div>` : `<div class="sum-l"><span>Livraison (${S.delivery.hours} h max)</span><span>${pr.fee ? rs(pr.fee) : "Offerte"}</span></div>`;
       html += `<div class="sum-l sum-t"><span>Total</span><span>${rs(pr.total)}</span></div>`;
+      if (pr.toFree > 0) html += `<div class="hint">Plus que <b>${rs(pr.toFree)}</b> pour profiter de la <b>livraison offerte</b> (dès ${rs(pr.freeFrom)} d'achat).</div>`;
+      else if (pr.freeFrom > 0 && pr.subtotal >= pr.freeFrom && +S.delivery.fee > 0) html += `<div class="hint">🎉 Livraison offerte !</div>`;
       if (pr.next && !pr.errors.length) html += `<div class="hint">Ajoutez <b>${pr.next.from - pr.grams} g</b> de sable au détail pour passer à <b>${rsg(pr.next.price)}</b> le gramme.</div>`;
       if (pr.errors.length) html += `<div class="err-box">Minimum ${S.pricing.min_grams} g par couleur au détail : ${pr.errors.map(esc).join(", ")}.</div>`;
     }
@@ -173,7 +175,18 @@
     recapTotals();
   }
 
-  function refresh() { store.set("sd_cart", cart); store.set("sd_extras", ex); renderRows(); renderSummary(); renderCatalogue(); if (recapOpen) renderRecap(); }
+  const curMode = () => (S && S.delivery.pickup !== false && mode === "retrait") ? "retrait" : "livraison";
+  function renderMode() {
+    const dl = S.delivery, r = n => rs(n);
+    $("#mode-ret").classList.toggle("hidden", dl.pickup === false);
+    $("#mode-liv-info").textContent = !+dl.fee ? "Offerte" : +dl.free_from > 0 ? `${r(dl.fee)}, offerte dès ${r(dl.free_from)} d'achat` : r(dl.fee);
+    document.querySelectorAll('input[name="delivery_mode"]').forEach(i => i.checked = i.value === curMode());
+    const ret = curMode() === "retrait";
+    $("#addr-field").classList.toggle("hidden", ret);
+    const pi = $("#pickup-info"); pi.classList.toggle("hidden", !ret);
+    pi.innerHTML = ret ? `<b>Retrait à :</b> ${esc(dl.pickup_address || S.company.address)}${dl.pickup_note ? "<br>" + esc(dl.pickup_note) : ""}` : "";
+  }
+  function refresh() { renderMode(); renderRows(); renderSummary(); renderCatalogue(); if (recapOpen) renderRecap(); }
 
   /* ---------- Actions ---------- */
   document.addEventListener("click", e => {
@@ -200,34 +213,45 @@
     const id = inp.dataset.g, v = Math.min(100000, Math.max(0, Math.round(+inp.value || 0)));
     const q = cart[id] || (cart[id] = { grams: 0, packs: 0 }); q.grams = v;
     if (!q.grams && !q.packs) delete cart[id];
-    store.set("sd_cart", cart); return v;
+    return v;
   };
   document.addEventListener("input", e => { const i = e.target.closest("[data-g]"); if (i) { const v = setGrams(i); document.querySelectorAll(`[data-g="${CSS.escape(i.dataset.g)}"]`).forEach(o => { if (o !== i) o.value = v; }); renderSummary(); } });
   document.addEventListener("change", e => {
     const i = e.target.closest("[data-g]"); if (!i) return; setGrams(i);
-    if (i.closest("#recap")) { store.set("sd_cart", cart); renderRows(); renderSummary(); renderCatalogue(); } else refresh();
+    if (i.closest("#recap")) { renderRows(); renderSummary(); renderCatalogue(); } else refresh();
   });
   document.addEventListener("focusin", e => { const i = e.target.closest("[data-g]"); if (i && i.value === "0") i.select(); });
 
   $("#checkout").addEventListener("submit", async e => {
     e.preventDefault();
     const f = new FormData(e.target), err = $("#form-err"), d = Object.fromEntries([...f].map(([k, v]) => [k, String(v).trim()]));
-    const problems = [];
+    const problems = [], bad = [];
+    const need = (ok, id, msg) => { const el = $("#" + id); if (el) { el.classList.toggle("invalid", !ok); el.setAttribute("aria-invalid", ok ? "false" : "true"); } if (!ok) { problems.push(msg); if (el) bad.push(el); } };
     if (!items().length && !extrasList().length) problems.push("Ajoutez au moins une couleur.");
-    if (d.name.length < 2) problems.push("Indiquez votre nom.");
-    if (d.phone.replace(/\D/g, "").length < 7) problems.push("Indiquez un numéro de téléphone valide.");
-    if (d.address.length < 6) problems.push("Indiquez une adresse de livraison complète.");
-    if (d.email && !/^\S+@\S+\.\S+$/.test(d.email)) problems.push("L'adresse e-mail semble incorrecte.");
-    if (problems.length) { err.innerHTML = problems.map(esc).join("<br>"); err.classList.remove("hidden"); return; }
+    need(d.name.length >= 2, "f-name", "Indiquez votre nom.");
+    need(d.phone.replace(/\D/g, "").length >= 7, "f-phone", "Indiquez un numéro de téléphone valide.");
+    need(curMode() === "retrait" || d.address.length >= 6, "f-address", "Indiquez une adresse de livraison complète (rue et ville).");
+    need(!d.email || /^\S+@\S+\.\S+$/.test(d.email), "f-email", "L'adresse e-mail semble incorrecte.");
+    const cerr = $("#confirm-err");
+    if (problems.length) {
+      err.innerHTML = problems.map(esc).join("<br>"); err.classList.remove("hidden");
+      cerr.innerHTML = "<b>Il manque une information :</b><br>" + problems.map(esc).join("<br>"); cerr.classList.remove("hidden");
+      if (bad[0]) { bad[0].scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => bad[0].focus({ preventScroll: true }), 400); }
+      return;
+    }
+    cerr.classList.add("hidden");
     err.classList.add("hidden");
     formData = d; recapOpen = true; renderRecap(); $("#recap").classList.add("open");
     $("#recap").scrollTop = 0; setTimeout(() => $("#rc-title")?.focus({ preventScroll: true }), 50);
   });
 
+  $("#checkout").addEventListener("change", e => { if (e.target.name === "delivery_mode") { mode = e.target.value; renderMode(); renderSummary(); } });
+  $("#checkout").addEventListener("input", e => { if (e.target.classList.contains("invalid")) { e.target.classList.remove("invalid"); e.target.setAttribute("aria-invalid", "false"); } });
+
   /* ---------- Récapitulatif modifiable avant validation ---------- */
   let recapOpen = false, formData = null;
   function renderRecap() {
-    const it = items(), xs = extrasList(), pr = price(S, it, xs), d = formData;
+    const it = items(), xs = extrasList(), pr = price(S, it, xs, curMode()), d = formData;
     const line = i => `<div class="row"><span class="dot" style="background:${esc(i.hex)}"></span>
       <div><div class="nm">${esc(i.name)}</div><div class="sub" data-sub="${esc(i.id)}"></div><button type="button" class="linkbtn" data-rm="${esc(i.id)}">Retirer cette couleur</button>
         ${i.grams > 0 && i.grams < S.pricing.min_grams ? `<div class="err">Minimum ${S.pricing.min_grams} g</div>` : ""}</div>
@@ -243,18 +267,19 @@
       ${it.length || xs.length ? `<div class="rows" style="box-shadow:none;border:1px solid var(--line)">${it.map(line).join("")}${exl}</div>` : `<p class="empty">Votre commande est vide.</p>`}
       <div id="rc-sum" style="margin-top:14px"></div>
       <div class="rows" style="box-shadow:none;border:1px solid var(--line);padding:16px;margin-top:14px">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>Livraison à</b><button type="button" class="btn sm ghost" data-rc-edit>Modifier mes coordonnées</button></div>
-        <p style="margin:8px 0 0">${esc(d.name)} · ${esc(d.phone)}${d.email ? " · " + esc(d.email) : ""}<br>${esc(d.address)}${d.notes ? `<br><i>${esc(d.notes)}</i>` : ""}</p>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><b>${curMode() === "retrait" ? "Retrait sur place" : "Livraison à"}</b><button type="button" class="btn sm ghost" data-rc-edit>Modifier mes coordonnées</button></div>
+        <p style="margin:8px 0 0">${esc(d.name)} · ${esc(d.phone)}${d.email ? " · " + esc(d.email) : ""}<br>${curMode() === "retrait" ? esc(S.delivery.pickup_address || S.company.address) : esc(d.address)}${d.notes ? `<br><i>${esc(d.notes)}</i>` : ""}</p>
       </div>
       <div class="hero-cta" style="margin-top:18px;justify-content:space-between">
         <button type="button" class="btn ghost" data-rc-close>← Continuer mes achats</button>
         <button type="button" class="btn coral" id="rc-confirm">Confirmer la commande et payer</button>
-      </div>`;
+      </div>
+      <div id="rc-err" class="err-box hidden" role="alert"></div>`;
     recapTotals();
   }
   function recapTotals() {
     if (!recapOpen) return;
-    const it = items(), xs = extrasList(), pr = price(S, it, xs);
+    const it = items(), xs = extrasList(), pr = price(S, it, xs, curMode());
     for (const el of document.querySelectorAll("#recap [data-sub]")) {
       const i = it.find(x => x.id === el.dataset.sub);
       el.textContent = i ? [i.grams ? `${i.grams} g` : "", i.packs ? `${i.packs} × 1 kg` : ""].filter(Boolean).join(" + ") : "Retirée";
@@ -263,7 +288,8 @@
       + (pr.packs ? `<div class="sum-l"><span>Paquets 1 kg × ${pr.packs}</span><span>${rs(pr.packTotal)}</span></div>` : "")
       + xs.map(e => `<div class="sum-l"><span>${esc(e.name)} × ${e.qty}</span><span>${rs(e.qty * e.price)}</span></div>`).join("")
       + (+S.included_wicks ? `<div class="sum-l"><span>Mèches offertes × ${+S.included_wicks}</span><span>Offertes</span></div>` : "")
-      + `<div class="sum-l"><span>Livraison (${S.delivery.hours} h max)</span><span>${pr.fee ? rs(pr.fee) : "Incluse"}</span></div>
+      + (pr.pickup ? `<div class="sum-l"><span>Retrait sur place</span><span>Gratuit</span></div>` : `<div class="sum-l"><span>Livraison (${S.delivery.hours} h max)</span><span>${pr.fee ? rs(pr.fee) : "Offerte"}</span></div>`)
+      + `
       <div class="sum-l sum-t"><span>Total à payer</span><span>${rs(pr.total)}</span></div>
       ${pr.errors.length ? `<div class="err-box">Minimum ${S.pricing.min_grams} g par couleur au détail : ${pr.errors.map(esc).join(", ")}.</div>` : ""}`;
     $("#rc-confirm").disabled = !(pr.subtotal > 0) || pr.errors.length > 0;
@@ -280,16 +306,28 @@
   async function placeOrder() {
     const d = formData, btn = $("#rc-confirm"); btn.disabled = true; btn.textContent = "Enregistrement…";
     try {
-      const it = items(), xs = extrasList(), pr = price(S, it, xs);
-      const order = { ...d, items: it, extras: xs };
+      const it = items(), xs = extrasList(), pr = price(S, it, xs, curMode());
+      const order = { ...d, delivery_mode: curMode(), items: it, extras: xs };
+      if (curMode() === "retrait") order.address = "Retrait sur place";
       const r = await api.createOrder(order);
       pending = { ...order, ...r, subtotal: pr.subtotal, delivery_fee: pr.fee, per_gram: pr.perG, pack_price: S.pricing.pack_price, included_wicks: +S.included_wicks || 0, total: r.total ?? pr.total };
-      store.set("sd_pending", pending); cart = {}; ex = {}; store.set("sd_cart", cart); store.set("sd_extras", ex);
-      $("#checkout").reset(); closeRecap(); showPay();
+      cart = {}; ex = {};       $("#checkout").reset(); closeRecap(); showPay();
     } catch (x) {
       btn.disabled = false; btn.textContent = "Confirmer la commande et payer";
-      $("#rc-sum").insertAdjacentHTML("beforeend", `<div class="err-box">La commande n'a pas pu être enregistrée : ${esc(x.message)}. Réessayez ou contactez-nous.</div>`);
+      const wa = "https://wa.me/" + String(S.company.whatsapp || "").replace(/\D/g, "");
+      const re = $("#rc-err"); re.innerHTML = `<b>La commande n'a pas pu être enregistrée.</b><br>${esc(x.message)}<br>Réessayez dans un instant, ou contactez-nous sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> au ${esc(S.company.phone)}.`;
+      re.classList.remove("hidden"); re.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } finally { renderSummary(); }
+  }
+
+  /* Remet tout à zéro pour une nouvelle commande */
+  function newOrder() {
+    pending = null; cart = {}; ex = {}; mode = "livraison"; proofFile = null;
+    $("#checkout").reset();
+    document.querySelectorAll("#checkout .invalid").forEach(el => el.classList.remove("invalid"));
+    ["#form-err", "#confirm-err"].forEach(sel => $(sel) && $(sel).classList.add("hidden"));
+    $("#pay-wrap").classList.add("hidden"); $("#order-wrap").classList.remove("hidden");
+    refresh(); $("#commander").scrollIntoView({ behavior: "smooth" });
   }
 
   /* ---------- Paiement Juice et reçu ---------- */
@@ -299,13 +337,13 @@
     const wa = `https://wa.me/${String(c.whatsapp).replace(/\D/g, "")}?text=${encodeURIComponent(`Bonjour, voici ma preuve de paiement pour la commande ${o.number} (${rs(o.total)}).`)}`;
     if (o.proof_at) {
       $("#pay").innerHTML = `<h2>Merci, ${esc(o.name.split(" ")[0])} !</h2>
-        <div class="ok-box">Preuve de paiement bien reçue. Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b>.</div>
+        <div class="ok-box">Preuve de paiement bien reçue. ${o.delivery_mode === "retrait" ? `Votre commande sera prête au retrait : ${esc(S.delivery.pickup_note || "nous vous contactons.")}` : `Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b>.`}</div>
         ${SD.doc.render("recu", o, S)}
         <div class="hero-cta" style="margin-top:18px"><button class="btn" id="print-r">Imprimer / enregistrer mon reçu</button>
         <a class="btn ghost" href="${wa.replace("voici ma preuve de paiement pour", "j'ai envoyé ma preuve de paiement pour")}" target="_blank" rel="noopener">Prévenir sur WhatsApp</a>
         <button class="btn ghost" id="new-order">Nouvelle commande</button></div>`;
       $("#print-r").onclick = () => SD.doc.show("recu", o, S);
-      $("#new-order").onclick = () => { pending = null; store.set("sd_pending", null); $("#pay-wrap").classList.add("hidden"); $("#order-wrap").classList.remove("hidden"); refresh(); };
+      $("#new-order").onclick = newOrder;
     } else {
       $("#pay").innerHTML = `<h2>Commande ${esc(o.number)} enregistrée</h2>
         <p class="lead">Il ne reste qu'à payer par Juice ou par virement, puis à envoyer la capture d'écran (ou le reçu de virement) ici.</p>
@@ -325,7 +363,16 @@
           <b>Déposez ici la capture d'écran de votre paiement (Juice ou virement)</b><br><span class="muted">ou touchez pour choisir une image (photo, capture ou PDF)</span><div id="proof-prev"></div></label>
         <div id="pay-err" class="err-box hidden"></div>
         <button class="btn coral" id="send-proof" style="width:100%;margin-top:16px" disabled>Envoyer ma preuve de paiement</button>
-        <p class="muted" style="margin-top:14px">Vous n'arrivez pas à envoyer la capture ? Envoyez-la sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> ou à ${esc(c.email)} avec la référence ${esc(o.number)} : nous enregistrons le paiement pour vous.</p>`;
+        <p class="muted" style="margin-top:14px">Vous n'arrivez pas à envoyer la capture ? Envoyez-la sur <a href="${wa}" target="_blank" rel="noopener">WhatsApp</a> ou à ${esc(c.email)} avec la référence ${esc(o.number)} : nous enregistrons le paiement pour vous.</p>
+        <div class="hero-cta" style="margin-top:14px"><button class="btn ghost" id="pay-later">Payer plus tard (espèces à la livraison, Juice ou virement)</button><button class="btn ghost" id="due-inv">Ma facture (montant dû)</button><button class="btn ghost" id="new-order2">Nouvelle commande</button></div>
+        <div id="later-msg" class="ok-box hidden"></div>`;
+      $("#new-order2").onclick = newOrder;
+      $("#due-inv").onclick = () => SD.doc.show("due", o, S);
+      $("#pay-later").onclick = () => {
+        const m = $("#later-msg");
+        m.innerHTML = `Commande <b>${esc(o.number)}</b> bien enregistrée (${rs(o.total)}). Le paiement pourra être fait plus tard, par Juice ou virement avec la référence ${esc(o.number)}.<br><button class="btn sm" id="new-order3" style="margin-top:10px">Saisir une nouvelle commande</button>`;
+        m.classList.remove("hidden"); $("#new-order3").onclick = newOrder;
+      };
       const inp = $("#proof"), drop = $("#drop");
       const pick = f => {
         if (!f) return; if (f.size > 15e6) { $("#pay-err").textContent = "Fichier trop lourd (15 Mo maximum)."; $("#pay-err").classList.remove("hidden"); return; }
@@ -340,7 +387,7 @@
         const b = $("#send-proof"); b.disabled = true; b.textContent = "Envoi en cours…";
         try {
           const r = await api.submitProof(o.id, o.token, proofFile);
-          pending = { ...o, proof_at: r.proof_at, eta: r.eta }; store.set("sd_pending", pending); showPay();
+          pending = { ...o, proof_at: r.proof_at, eta: r.eta }; showPay();
         } catch (x) {
           $("#pay-err").textContent = "L'envoi n'a pas abouti : " + x.message + ". Réessayez, ou envoyez la capture par WhatsApp.";
           $("#pay-err").classList.remove("hidden"); b.disabled = false; b.textContent = "Envoyer ma preuve de paiement";
@@ -363,11 +410,12 @@
   /* ---------- Démarrage ---------- */
   (async () => {
     if (api.mode === "demo") $("#demo-flag").classList.remove("hidden");
+    try { ["sd_cart", "sd_extras", "sd_pending", "sd_mode"].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+    $("#checkout").reset();
     try {
       S = await api.getSettings(); COLORS = await api.listColors(false);
       const ids = new Set(COLORS.map(c => c.id)); for (const k in cart) if (!ids.has(k)) delete cart[k];
       bindSettings(); refresh(); renderIdeas(); renderStrip();
-      if (pending) showPay(false);
     } catch (x) {
       $("#cat").innerHTML = `<div class="err-box">Le catalogue n'a pas pu se charger (${esc(x.message)}). Rechargez la page.</div>`;
     }

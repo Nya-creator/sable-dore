@@ -1,6 +1,6 @@
 /* Sable Doré — textes de la page d'accueil, modifiables dans l'espace gérant (onglet « Mon site »).
    Les mots entre accolades sont remplacés automatiquement :
-   {min} {heures} {meches} {compte} {banque} {titulaire} {juice} {juice_nom} {virement} {email} {tel} {marque} {societe} */
+   {min} {heures} {livraison} {meches} {compte} {banque} {titulaire} {juice} {juice_nom} {virement} {email} {tel} {marque} {societe} */
 (function () {
   const F = [
     ["Haut de page", [
@@ -61,7 +61,7 @@
       ["pay_t", "Paiement : titre", "Paiement par Juice ou virement"],
       ["pay_p", "Paiement : texte", "Payez le montant exact par Juice ou par virement sur notre compte {banque} n° {compte} ({titulaire}), en indiquant votre numéro de commande. Envoyez ensuite la capture d'écran ou le reçu sur le site : votre reçu de commande s'affiche aussitôt.", 1],
       ["del_t", "Livraison : titre", "Livraison en {heures} h maximum"],
-      ["del_p", "Livraison : texte", "Votre commande est préparée dès la vérification de votre paiement et livrée à l'adresse indiquée en {heures} heures au plus.", 1],
+      ["del_p", "Livraison : texte", "Votre commande est préparée dès la vérification de votre paiement et livrée à l'adresse indiquée en {heures} heures au plus. {livraison}", 1],
       ["sup_t", "Support : titre", "Facture et support"],
       ["sup_p", "Support : texte", "Une facture est établie pour chaque commande payée. Une question, un souci de paiement ? Écrivez-nous à {email} ou appelez le {tel}.", 1]
     ]],
@@ -77,6 +77,7 @@
     return {
       min: S.pricing.min_grams + " g", heures: S.delivery.hours, meches: +S.included_wicks || 0,
       juice: S.juice.number, juice_nom: S.juice.name, email: c.email, tel: c.phone, marque: c.brand, societe: c.name,
+      livraison: (() => { const d = S.delivery || {}; const r = n => "Rs " + Number(n).toLocaleString("fr-FR"); return !+d.fee ? "Livraison offerte." : +d.free_from > 0 ? `Livraison ${r(d.fee)}, offerte dès ${r(d.free_from)} d'achat.` : `Livraison ${r(d.fee)}.`; })() + ((S.delivery || {}).pickup !== false ? " Retrait sur place gratuit possible." : ""),
       compte: b.account_number || S.juice.number, banque: b.name || "bancaire", titulaire: b.account_name || c.name,
       virement: b.account_number ? ` ou par virement${b.name ? " " + b.name : ""}, compte n° ${b.account_number}` : ""
     };

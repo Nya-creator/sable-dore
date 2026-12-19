@@ -7,17 +7,17 @@
   /* ---------- Valeurs par défaut (modifiables dans l'admin) ---------- */
   const DEFAULT_SETTINGS = {
     company: {
-      name: "KMP Distribution (Moris) Ltd",
+      name: "KMP Distribution Moris Ltd",
       brand: "Sable Doré",
       brn: "C26237865",
       vat: "",
-      address: "C20 Oliviers Street, Les Glaieuls, Petit Verger, Maurice",
-      phone: "+230 5858 9125",
+      address: "Les Glaieuls, Petit Verger, Pointe aux Sables",
+      phone: "5858 9125",
       whatsapp: "23058589125",
       email: "marieyanna@kmpmoris.com"
     },
-    juice: { number: "", name: "KMP Distribution (Moris) Ltd" },
-    bank: { name: "MCB", account_name: "KMP Distribution (Moris) Ltd", account_number: "000456869883", iban: "", swift: "" },
+    juice: { number: "", name: "KMP Distribution Moris Ltd" },
+    bank: { name: "MCB", account_name: "KMP Distribution Moris Ltd", account_number: "000456869883", iban: "", swift: "" },
     pricing: {
       min_grams: 200,
       step: 100,
@@ -28,8 +28,9 @@
         { from: 1000, price: 0.85 }
       ]
     },
-    delivery: { hours: 36, fee: 0 },
+    delivery: { hours: 36, fee: 100, free_from: 0, pickup: true, pickup_address: "Les Glaieuls, Petit Verger, Pointe aux Sables", pickup_note: "Nous vous contactons pour convenir de l'heure du retrait." },
     included_wicks: 15,
+    cash: true,
     extras: [{ id: "meches10", name: "Mèches supplémentaires (lot de 10)", price: 100, active: true }]
   };
   const DEFAULT_COLORS = [
@@ -90,7 +91,7 @@
   const dataUrlToBlob = d => fetch(d).then(r => r.blob());
 
   /* ---------- Calcul du prix (le même calcul est refait côté serveur) ---------- */
-  function price(settings, items, extras) {
+  function price(settings, items, extras, mode) {
     const p = settings.pricing;
     const tiers = [...p.tiers].sort((a, b) => a.from - b.from);
     const grams = items.reduce((s, i) => s + (+i.grams || 0), 0);
@@ -103,8 +104,10 @@
     const extrasTotal = (extras || []).reduce((s, e) => s + e.qty * e.price, 0);
     const errors = items.filter(i => i.grams > 0 && i.grams < p.min_grams).map(i => i.name);
     const subtotal = Math.round((loose + packTotal + extrasTotal) * 100) / 100;
-    const fee = subtotal > 0 ? +settings.delivery.fee || 0 : 0;
-    return { grams, packs, perG, next, loose, packTotal, extrasTotal, subtotal, fee, total: Math.round((subtotal + fee) * 100) / 100, errors };
+    const d = settings.delivery || {}, pickup = mode === "retrait" && d.pickup !== false, freeFrom = pickup ? 0 : +d.free_from || 0;
+    const fee = !pickup && subtotal > 0 && !(freeFrom > 0 && subtotal >= freeFrom) ? +d.fee || 0 : 0;
+    const toFree = !pickup && freeFrom > 0 && subtotal > 0 && subtotal < freeFrom && +d.fee > 0 ? Math.round((freeFrom - subtotal) * 100) / 100 : 0;
+    return { grams, packs, perG, next, loose, packTotal, extrasTotal, subtotal, fee, total: Math.round((subtotal + fee) * 100) / 100, toFree, freeFrom, pickup, errors };
   }
 
   /* ======================= MODE DÉMO ======================= */
@@ -117,11 +120,11 @@
     async deleteColor(id) { ls.set("sd_colors", ls.get("sd_colors", DEFAULT_COLORS).filter(x => x.id !== id)); },
     async uploadImage(file, max = 1200) { return shrinkImage(file, max); },
     async createOrder(o) {
-      const s = await this.getSettings(); const pr = price(s, o.items, o.extras);
+      const s = await this.getSettings(); const mode = o.delivery_mode === "retrait" && s.delivery.pickup !== false ? "retrait" : "livraison"; const pr = price(s, o.items, o.extras, mode);
       if (pr.errors.length || pr.subtotal <= 0) throw new Error("Commande invalide");
       const orders = ls.get("sd_orders", []);
       const n = ls.get("sd_seq_order", 0) + 1; ls.set("sd_seq_order", n);
-      const ord = { ...o, id: uid(), token: token(), number: "SD-" + String(n).padStart(5, "0"), created_at: new Date().toISOString(),
+      const ord = { ...o, delivery_mode: mode, id: uid(), token: token(), number: "SD-" + String(n).padStart(5, "0"), created_at: new Date().toISOString(),
         subtotal: pr.subtotal, delivery_fee: pr.fee, total: pr.total, per_gram: pr.perG, pack_price: s.pricing.pack_price, included_wicks: +s.included_wicks || 0, status: "en_attente", proof: null };
       orders.unshift(ord); ls.set("sd_orders", orders);
       return { id: ord.id, token: ord.token, number: ord.number, total: ord.total, created_at: ord.created_at };
@@ -223,6 +226,7 @@
     const acct = [b.name, b.account_name && "au nom de " + b.account_name, "compte n° " + b.account_number, b.iban && "IBAN " + b.iban, b.swift && "SWIFT " + b.swift].filter(Boolean).join(", ");
     if (st.juice && st.juice.number) out.push("Juice au " + st.juice.number + (st.juice.name ? " (" + st.juice.name + ")" : ""));
     if (b.account_number) out.push((st.juice && st.juice.number ? "Virement " : "Juice ou virement ") + acct);
+    if (st.cash !== false) out.push("Espèces à la livraison ou au retrait");
     return out;
   };
   window.SD = { payMeans, api: LIVE ? live : demo, price, esc, rs, rsg, fdate, DEFAULT_SETTINGS };

@@ -17,12 +17,14 @@
   }
 
   function render(kind, o, s) {
-    const c = s.company; const inv = kind === "facture";
-    const title = inv ? "Facture" : "Reçu de commande";
+    const c = s.company; const inv = kind === "facture", due = kind === "due";
+    const title = inv ? "Reçu de paiement" : due ? "Facture" : "Reçu de commande";
     const num = inv ? o.invoice_number : o.number;
+    const meth = m => /^juice$/i.test(m || "Juice") ? "Juice" : String(m).toLowerCase();
     const rows = lines(o, s).map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}</td></tr>`).join("");
     const status = inv
-      ? `<p class="paid">Payée le ${esc(fdate(o.paid_at, false))} par ${esc(/^juice$/i.test(o.payment_method || "Juice") ? "Juice" : o.payment_method.toLowerCase())}${o.payment_ref ? " — réf. " + esc(o.payment_ref) : ""}</p>`
+      ? `<p class="paid">Facture acquittée : ${rs(o.total)} reçus le ${esc(fdate(o.paid_at, false))} par ${esc(meth(o.payment_method))}${o.payment_ref ? " — réf. " + esc(o.payment_ref) : ""}. Merci !</p>`
+      : due ? `<p class="due"><b>Montant dû : ${rs(o.total)}</b>, payable à réception de la facture, en indiquant la référence <b>${esc(o.number)}</b>.<br>Moyens de paiement : ${payMeans(s).map(esc).join(" — ou — ")}.</p>`
       : (o.proof_at
         ? `<p class="paid">Preuve de paiement reçue le ${esc(fdate(o.proof_at))}. Votre facture vous sera envoyée dès la vérification du paiement.</p>`
         : `<p class="due">En attente de paiement (référence ${esc(o.number)}) : ${payMeans(s).map(esc).join(" — ou — ")}.</p>`);
@@ -30,16 +32,16 @@
       <header class="doc-h">
         <div><div class="doc-brand"><svg class="mark" viewBox="0 0 100 100" aria-hidden="true"><path d="M49 22A34 28 0 1 1 20.5 41" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></svg><span>${esc(c.brand)}</span></div>
           <div class="doc-co">${esc(c.name)}<br>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}${c.brn ? "<br>BRN : " + esc(c.brn) : ""}${c.vat ? " · TVA : " + esc(c.vat) : ""}</div></div>
-        <div class="doc-meta"><h2>${title}</h2><p>N° <b>${esc(num)}</b>${inv ? `<br>Commande ${esc(o.number)}` : ""}<br>${esc(fdate(inv ? o.paid_at : o.created_at, false))}</p></div>
+        <div class="doc-meta"><h2>${title}</h2><p>${inv ? "Facture" : ""} N° <b>${esc(num)}</b>${inv ? `<br>Commande ${esc(o.number)}` : ""}<br>${due ? "Émise le " + esc(fdate(new Date().toISOString(), false)) : esc(fdate(inv ? o.paid_at : o.created_at, false))}${due ? `<br><span class="due">À régler</span>` : ""}</p></div>
       </header>
       <section class="doc-to"><b>Client</b><br>${esc(o.name)}<br>${esc(o.phone)}${o.email ? "<br>" + esc(o.email) : ""}<br>${esc(o.address)}</section>
       <table class="doc-t"><thead><tr><th>Article</th><th class="n">Qté</th><th class="n">Prix</th><th class="n">Montant</th></tr></thead>
         <tbody>${rows}</tbody>
         <tfoot><tr><td colspan="3">Sous-total</td><td class="n">${rs(o.subtotal)}</td></tr>
-          <tr><td colspan="3">Livraison</td><td class="n">${o.delivery_fee > 0 ? rs(o.delivery_fee) : "Incluse"}</td></tr>
-          <tr class="tot"><td colspan="3">Total${inv ? " payé" : " à payer"}</td><td class="n">${rs(o.total)}</td></tr></tfoot></table>
+          <tr><td colspan="3">${o.delivery_mode === "retrait" ? "Retrait sur place" : "Livraison"}</td><td class="n">${o.delivery_mode === "retrait" && !(o.delivery_fee > 0) ? "Gratuit" : o.delivery_fee > 0 ? rs(o.delivery_fee) : "Offerte"}</td></tr>
+          <tr class="tot"><td colspan="3">${inv ? "Total payé" : due ? "Montant dû" : "Total à payer"}</td><td class="n">${rs(o.total)}</td></tr></tfoot></table>
       ${status}
-      ${o.eta ? `<p>Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b> (${s.delivery.hours} h maximum).</p>` : `<p>Livraison sous ${s.delivery.hours} h maximum après réception du paiement.</p>`}
+      ${o.delivery_mode === "retrait" ? `<p><b>Retrait sur place :</b> ${esc((s.delivery || {}).pickup_address || c.address)}. ${esc((s.delivery || {}).pickup_note || "")}</p>` : o.eta ? `<p>Livraison prévue au plus tard le <b>${esc(fdate(o.eta))}</b> (${s.delivery.hours} h maximum).</p>` : `<p>Livraison sous ${s.delivery.hours} h maximum${due && s.cash !== false ? " (paiement en espèces possible à la livraison)" : " après réception du paiement"}.</p>`}
       <footer class="doc-f">${payMeans(s).length ? "Paiement : " + payMeans(s).map(esc).join(" · ") + "<br>" : ""}Merci d'avoir choisi ${esc(c.brand)}. Une question ? ${esc(c.email)} · ${esc(c.phone)}</footer>
     </article>`;
   }
