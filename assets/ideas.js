@@ -5,19 +5,19 @@
   /* Idées par défaut (modifiables dans l'espace gérant, onglet Idées) */
   const IMG = n => "assets/idees/idee-" + String(n).padStart(2, "0") + ".jpg";
   const DEFAULT_IDEAS = [
-    [1, "bowl", "Lagon en coquillage", "Des vagues de bleus et de turquoise dans une coupe aux bords ondulés, trois mèches et quelques coquillages. Le lagon s'invite sur la table.", ["Bleu lagon", "Turquoise", "Blanc nacré"]],
-    [2, "bowl", "Coucher de soleil sur la plage", "Lavande, bleu, sable et rose superposés en vagues douces dans une coupe en céramique. Tracez les courbes avec le dos d'une cuillère.", ["Lavande", "Bleu lagon", "Crème vanille", "Rose bonbon"]],
-    [10, "float", "Jardin de fleurs flottantes", "Frangipanier, hibiscus, bougainvillier : une fleur au fond de chaque vase rempli d'eau, et une couche de sable de cire à la surface. Les bougies flottent.", ["Blanc nacré", "Jaune soleil", "Rose bonbon", "Lilas", "Pêche"]],
-    [14, "votives", "Bonnes ondes", "Des verres de toutes tailles, deux couleurs par verre en couches ondulées. Regroupés sur un plateau, ils réchauffent n'importe quelle pièce.", ["Pêche", "Rose saumon", "Vert tropical", "Lavande", "Rose bonbon", "Blanc nacré"]],
-    [5, "tray", "Jardin zen", "Un long plateau, des tons gris, sable et blanc tracés en rivières, quatre mèches et deux galets. Le temps s'arrête.", ["Gris perle", "Sable naturel", "Blanc nacré"]],
+    [1, "bowl", "Lagon en coquillage", "Des vagues de bleus et de turquoise dans une coupe aux bords ondulés, trois mèches et quelques coquillages. Le lagon s'invite sur la table.", ["Bleu azur", "Vert émeraude", "Blanc"]],
+    [2, "bowl", "Coucher de soleil sur la plage", "Lavande, bleu, sable et rose superposés en vagues douces dans une coupe en céramique. Tracez les courbes avec le dos d'une cuillère.", ["Lavande", "Bleu azur", "Jaune citron", "Rose bonbon"]],
+    [10, "float", "Jardin de fleurs flottantes", "Frangipanier, hibiscus, bougainvillier : une fleur au fond de chaque vase rempli d'eau, et une couche de sable de cire à la surface. Les bougies flottent.", ["Blanc", "Jaune soleil", "Rose bonbon", "Lilas", "Abricot"]],
+    [14, "votives", "Bonnes ondes", "Des verres de toutes tailles, deux couleurs par verre en couches ondulées. Regroupés sur un plateau, ils réchauffent n'importe quelle pièce.", ["Abricot", "Corail", "Vert menthe", "Lavande", "Rose bonbon", "Blanc"]],
+    [5, "tray", "Jardin zen", "Un long plateau, des tons gris, sable et blanc tracés en rivières, quatre mèches et deux galets. Le temps s'arrête.", ["Taupe", "Beige sable", "Blanc"]],
     [11, "float", "Le cadeau parfait", "Un verre, une fleur d'hibiscus dans l'eau, une couche de sable rose à la surface. Glissé dans une boîte en kraft, c'est un cadeau fait main.", ["Rose bonbon"]],
-    [4, "bowl", "Plage en terre cuite", "Un plat en terre cuite, une plage dorée, des vagues bleues et turquoise et l'écume blanche au loin. Ajoutez coquillages et corail pour le décor.", ["Jaune soleil", "Bleu lagon", "Bleu ciel", "Turquoise", "Blanc nacré"]],
-    [7, "tall", "Douceur hibiscus", "Un pot en verre ambré avec son couvercle en bois, des vagues roses et blanches. Une fois éteinte, refermez le pot : la bougie reste belle.", ["Rose bonbon", "Blanc nacré"]],
-    [9, "votives", "Ambiance spa tropicale", "Mélangez les idées : bougies flottantes, couches ondulées, sable sombre aux trois mèches. Parfait pour une salle de bain ou un coin détente.", ["Rose bonbon", "Rose saumon", "Bleu lagon", "Lavande", "Noir volcan", "Blanc nacré"]],
-    [3, "bowl", "Pierre et marée", "Une coupe en pierre, des bleus profonds et des courbes blanches et grises comme la marée sur les rochers.", ["Bleu lagon", "Bleu ciel", "Blanc nacré", "Gris perle"]],
-    [12, "float", "Hibiscus sous l'eau", "Une fleur fraîche, quelques galets blancs, de l'eau claire et une couche de sable rose saumon qui flotte. Changez la fleur quand elle fane.", ["Rose saumon"]],
-    [6, "bowl", "Dunes du désert", "Un pot en terre cuite, des vagues crème et dorées, une seule mèche au centre. Une ambiance chaude et apaisante.", ["Crème vanille", "Sable naturel"]],
-    [8, "trio", "Souvenir de plage", "Un simple bocal, un sable clair, une ficelle de jute et un coquillage. L'idée la plus facile pour commencer.", ["Blanc nacré", "Sable naturel"]],
+    [4, "bowl", "Plage en terre cuite", "Un plat en terre cuite, une plage dorée, des vagues bleues et turquoise et l'écume blanche au loin. Ajoutez coquillages et corail pour le décor.", ["Jaune soleil", "Bleu azur", "Bleu ciel", "Vert émeraude", "Blanc"]],
+    [7, "tall", "Douceur hibiscus", "Un pot en verre ambré avec son couvercle en bois, des vagues roses et blanches. Une fois éteinte, refermez le pot : la bougie reste belle.", ["Rose bonbon", "Blanc"]],
+    [9, "votives", "Ambiance spa tropicale", "Mélangez les idées : bougies flottantes, couches ondulées, sable sombre aux trois mèches. Parfait pour une salle de bain ou un coin détente.", ["Rose bonbon", "Corail", "Bleu azur", "Lavande", "Noir", "Blanc"]],
+    [3, "bowl", "Pierre et marée", "Une coupe en pierre, des bleus profonds et des courbes blanches et grises comme la marée sur les rochers.", ["Bleu azur", "Bleu ciel", "Blanc", "Taupe"]],
+    [12, "float", "Hibiscus sous l'eau", "Une fleur fraîche, quelques galets blancs, de l'eau claire et une couche de sable rose saumon qui flotte. Changez la fleur quand elle fane.", ["Corail"]],
+    [6, "bowl", "Dunes du désert", "Un pot en terre cuite, des vagues crème et dorées, une seule mèche au centre. Une ambiance chaude et apaisante.", ["Jaune citron", "Beige sable"]],
+    [8, "trio", "Souvenir de plage", "Un simple bocal, un sable clair, une ficelle de jute et un coquillage. L'idée la plus facile pour commencer.", ["Blanc", "Beige sable"]],
     [13, "float", "Hibiscus sur bois", "La bougie flottante posée sur un rondin de bois : une touche naturelle pour une table ou une entrée.", ["Rose bonbon"]]
   ].map((r, k) => ({ id: "p" + r[0], style: r[1], title: r[2], text: r[3], recipe: r[4].map(c => ({ color: c })), image_url: IMG(r[0]), active: true, sort: k }));
 

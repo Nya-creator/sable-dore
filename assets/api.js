@@ -35,24 +35,24 @@
     costs: { sand_per_kg: 0, wick_unit: 0, delivery_unit: 0 }
   };
   const DEFAULT_COLORS = [
-    ["Blanc nacré", "#f8f8f6", "Un blanc lumineux, comme l'écume au petit matin."],
-    ["Crème vanille", "#eee2b8", "Une base douce et chaleureuse."],
-    ["Sable naturel", "#bfae8a", "La couleur du sable sec, naturelle et apaisante."],
-    ["Gris perle", "#c9c1be", "Un gris tendre pour les ambiances zen."],
-    ["Jaune soleil", "#ebe53a", "Un éclat de soleil pour réveiller vos couches."],
-    ["Pêche", "#f8a57a", "Douce et fruitée, comme un fruit mûr."],
-    ["Rose saumon", "#e8737f", "Un rose corail chaleureux."],
-    ["Rose bonbon", "#f8acd8", "Un rose vif et joyeux."],
-    ["Rose poudré", "#f7e1ea", "Un rose pâle tout en douceur."],
-    ["Lilas", "#e6aee6", "Un mauve rosé, romantique."],
-    ["Lavande", "#bdb4ef", "Pour les rituels du soir et la détente."],
-    ["Bleu pervenche", "#88aef0", "Un bleu doux et lumineux."],
-    ["Bleu ciel", "#55b8f3", "Le bleu d'un ciel d'été."],
-    ["Bleu lagon", "#1d9be8", "Le bleu franc des lagons."],
-    ["Turquoise", "#14b0a8", "Le bleu-vert de l'eau claire."],
-    ["Vert tropical", "#35b86c", "L'énergie des feuilles après la pluie."],
-    ["Noir volcan", "#111111", "Un contraste élégant, comme la roche basaltique."]
-  ].map((c, i) => ({ id: "c" + (i + 1), name: c[0], hex: c[1], description: c[2], image_url: "", active: true, sort: i }));
+    ["Blanc", "#f8f8f6", "Un blanc lumineux, comme l'écume au petit matin.", "assets/couleurs/blanc.jpg"],
+    ["Jaune citron", "#f1e8a8", "Un jaune frais et lumineux.", "assets/couleurs/jaune-citron.jpg"],
+    ["Beige sable", "#c2a98c", "La couleur du sable sec, naturelle et apaisante.", "assets/couleurs/beige-sable.jpg"],
+    ["Taupe", "#bba79e", "Un beige rosé, doux et naturel, pour les ambiances zen.", "assets/couleurs/taupe.jpg"],
+    ["Jaune soleil", "#efbd5e", "Un jaune doré, comme un éclat de soleil.", "assets/couleurs/jaune-soleil.jpg"],
+    ["Abricot", "#f6bc86", "Un orange doux et fruité, comme un abricot mûr.", "assets/couleurs/abricot.jpg"],
+    ["Corail", "#ee7d6a", "Un rose corail chaleureux.", "assets/couleurs/corail.jpg"],
+    ["Rose bonbon", "#f7c9d2", "Un rose tendre et joyeux.", "assets/couleurs/rose-bonbon.jpg"],
+    ["Rose poudré", "#f3e5df", "Un rose très pâle, tout en douceur.", "assets/couleurs/rose-poudre.jpg"],
+    ["Lilas", "#d9a2de", "Un mauve rosé, romantique.", "assets/couleurs/lilas.jpg"],
+    ["Lavande", "#b9a0e0", "Pour les rituels du soir et la détente.", "assets/couleurs/lavande.jpg"],
+    ["Bleu pervenche", "#8c9fe6", "Un bleu doux et lumineux.", "assets/couleurs/bleu-pervenche.jpg"],
+    ["Bleu ciel", "#7dbdeb", "Le bleu d'un ciel d'été.", "assets/couleurs/bleu-ciel.jpg"],
+    ["Bleu azur", "#2f9be0", "Le bleu franc des lagons.", "assets/couleurs/bleu-azur.jpg"],
+    ["Vert émeraude", "#2e9e86", "Un vert profond, entre lagon et forêt.", "assets/couleurs/vert-emeraude.jpg"],
+    ["Vert menthe", "#5cc07a", "L'énergie des feuilles après la pluie.", "assets/couleurs/vert-menthe.jpg"],
+    ["Noir", "#1c1c22", "Un contraste élégant, comme la roche basaltique.", "assets/couleurs/noir.jpg"]
+  ].map((c, i) => ({ id: "c" + (i + 1), name: c[0], hex: c[1], description: c[2], image_url: c[3], active: true, sort: i }));
 
   /* ---------- Outils ---------- */
   const mem = {};
